@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """App Store 图标批量下载器（默认输出 iOS 圆角图标，512×512）
 
-命名规则：<英文缩写/拼音首字母>_<appId>_<尺寸>.png
-去重规则：按 appId + 尺寸 判断，已存在则跳过（--force 强制重下）。
+命名规则：<英文缩写/拼音首字母>_<appId>.png
+去重规则：按 appId 判断，已存在则跳过（--force 强制重下）。
 
 拼音首字母借助 macOS 自带的 CFStringTransform（首次运行会用 swiftc 编译一次小工具，
 之后缓存在 ~/Library/Caches/appstore_icon/）。没有 swiftc 时退化为英文 slug。
@@ -362,13 +362,34 @@ def choose(results, term, auto):
         print("  序号无效，请重试。")
 
 
-def existing(app_id, size, dirs):
-    """按 appId + 尺寸 找已下载文件，返回第一个命中路径。"""
-    if size is None:
-        return None
+def png_size(path):
+    """读 PNG 头里的宽高，读不到返回 None。"""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(33)
+        if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+            return struct.unpack(">II", head[16:24])
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def report_skip(hit, size):
+    wh = png_size(hit)
+    dim = f"{wh[0]}×{wh[1]}" if wh else "尺寸未知"
+    print(f"  ⏭ 已存在，跳过：{hit}（{dim}）")
+    if wh and wh[0] != size:
+        print(f"     ⚠️  已有的是 {wh[0]}，与本次请求的 {size} 不同；要覆盖请加 --force")
+
+
+def existing(app_id, dirs):
+    """按 appId 找已下载文件（兼容旧的 xxx_<id>_512.png 命名）。"""
+    pats = [f"*_{app_id}.png", f"*_{app_id}_[0-9]*.png"]
     for d in dirs:
-        for f in glob.glob(os.path.join(os.path.expanduser(d), f"*_{app_id}_{size}.png")):
-            return f
+        base = os.path.expanduser(d)
+        for pat in pats:
+            for f in sorted(glob.glob(os.path.join(base, pat))):
+                return f
     return None
 
 
@@ -413,9 +434,9 @@ def main():
     for kind, value in todo:
         print(f"\n▶ {value}")
         if kind == "id":
-            hit = existing(value, args.size, dirs)
+            hit = existing(value, dirs)
             if hit and not args.force:
-                print(f"  ⏭ 已存在，跳过：{hit}")
+                report_skip(hit, args.size)
                 skipped.append(value)
                 continue
 
@@ -439,9 +460,9 @@ def main():
             continue
 
         app_id = picked.get("trackId")
-        hit = None if args.force else existing(app_id, args.size, dirs)
+        hit = None if args.force else existing(app_id, dirs)
         if hit:
-            print(f"  ⏭ 已存在，跳过：{hit}")
+            report_skip(hit, args.size)
             skipped.append(value)
             continue
 
@@ -454,7 +475,7 @@ def main():
         base = value if kind == "name" else picked.get("trackName", value)
         abbr = abbr_of(base, alias)
         suffix = "" if not args.square else "_square"
-        path = os.path.join(args.out, f"{abbr}_{app_id}_{args.size}{suffix}.png")
+        path = os.path.join(args.out, f"{abbr}_{app_id}{suffix}.png")
         try:
             data = http_get(with_size(src, args.size))
             if not args.square:
