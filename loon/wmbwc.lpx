@@ -1,8 +1,7 @@
 #!name= 歪麦霸王餐
-#!desc= 歪麦霸王餐每日签到领券；首次使用打开 App「我的」页面自动抓取账号信息
+#!desc= 歪麦霸王餐每日签到领券
 #!author= HiYoung
 #!homepage= https://github.com/WalterYang689/
-#!icon= https://lh3.googleusercontent.com/a-/AOh14GhsfWTsO-rwr0yvvnB8y7S7SwwRlH3g6JH4JqMb=s96-c
 
 # 开关说明
 # 获取CK：只控制「我的」页面抓账号信息，抓完可以关掉，不影响定时任务
