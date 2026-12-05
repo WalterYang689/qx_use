@@ -2,6 +2,7 @@
 #!desc= 歪麦霸王餐每日签到领券
 #!author= HiYoung
 #!homepage= https://github.com/WalterYang689/
+#!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/wmbwc.png
 
 # 开关说明
 # 获取CK：只控制「我的」页面抓账号信息，抓完可以关掉，不影响定时任务
