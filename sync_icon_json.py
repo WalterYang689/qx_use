@@ -45,7 +45,7 @@ NAMES_JSON = os.path.join(HERE, "icon-names.json")
 REPO = "WalterYang689/qx_use"
 BRANCH = "main"
 DEFAULT_BASE_URL = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/icon/"
-LIB_NAME = "qx_use App图标库"
+LIB_NAME = "HiYoung图标库"
 AUTHOR = "WalterYang689"
 
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
