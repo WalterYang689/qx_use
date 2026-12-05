@@ -3,6 +3,7 @@
 #!author= HiYoung
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/xxyx_1623308434.png
+#!loon_version= 3.5.1(983)
 
 # 开关说明
 # 获取CK：只控制「我的」页面抓 token，抓完可以关掉，不影响定时任务
@@ -13,11 +14,11 @@
 
 [Argument]
 
-cookie_enable = switch,true,tag=获取CK
+cookie_enable = switch,true,tag=获取CK,desc=打开 App 进「我的」抓 token，抓完可关
 
 task_enable = switch,true,tag=定时任务
 
-cron_time = input,"10 9 * * *",tag=签到时间
+cron_time = input,"10 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:10
 
 [Script]
 
