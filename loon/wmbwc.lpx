@@ -6,10 +6,10 @@
 
 # 开关说明
 # 抓取Cookie：只控制「我的」页面抓账号信息，抓完可以关掉，不影响定时任务
-# 定时任务：控制每日签到 + 手动执行，关掉后不再产生定时任务
+# 定时任务：控制每日签到，关掉后不再产生定时任务
 
 # 脚本来自原作者 Sliverkiss（gist）
-# 若哪天 gist 拉不动，可换成任一可用镜像后替换下面 3 处地址
+# 若哪天 gist 拉不动，可换成任一可用镜像后替换下面 2 处地址
 
 [Argument]
 
@@ -26,9 +26,6 @@ request if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/u
 
 # 每日自动签到
 cron ${cron_time} then script("https://gist.githubusercontent.com/Sliverkiss/49a9ffb2169a2becc33bf4fdbf6eb99a/raw/wmbwc.js") with enable=${task_enable}, tag="歪麦签到", timeout=300
-
-# 手动执行一次（Loon 脚本页可点），跟随「定时任务」开关
-generic then script("https://gist.githubusercontent.com/Sliverkiss/49a9ffb2169a2becc33bf4fdbf6eb99a/raw/wmbwc.js") with enable=${task_enable}, tag="歪麦立即执行", timeout=300
 
 [MITM]
 
