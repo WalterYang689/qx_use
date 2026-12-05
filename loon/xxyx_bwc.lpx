@@ -4,6 +4,10 @@
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://lh3.googleusercontent.com/a-/AOh14GhsfWTsO-rwr0yvvnB8y7S7SwwRlH3g6JH4JqMb=s96-c
 
+# 脚本已托管在本人仓库（gist 在国内常解析失败，故改为 raw 直链）
+# 若 raw 也拉不动，把下面 3 处地址换成 jsDelivr 镜像：
+# https://cdn.jsdelivr.net/gh/WalterYang689/qx_use@main/scripts/xxyx.js
+
 [Argument]
 
 enabled = switch,true,tag=启用插件
@@ -13,13 +17,13 @@ cron_time = input,"10 9 * * *",tag=签到时间(cron)
 [Script]
 
 # 抓取 token：打开 App →「我的」页面，看到"更新token成功"即可关掉抓包
-response if ${url} ~= /^https:\/\/xxyx-client-api\.xiaoxiaoyouxuan\.com\/my(\?|$)/ then script("https://gist.githubusercontent.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521/raw/xxyx.js") with enable=${enabled}, tag=晓晓优选Cookie, timeout=30, requires_body=true
+response if ${url} ~= /^https:\/\/xxyx-client-api\.xiaoxiaoyouxuan\.com\/my(\?|$)/ then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/xxyx.js") with enable=${enabled}, tag=晓晓优选Cookie, timeout=30, requires_body=true
 
 # 每日自动签到 + 做完任务列表
-cron ${cron_time} then script("https://gist.githubusercontent.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521/raw/xxyx.js") with enable=${enabled}, tag=晓晓优选签到, timeout=300
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/xxyx.js") with enable=${enabled}, tag=晓晓优选签到, timeout=300
 
 # 手动执行一次（Loon 脚本页可点）
-generic then script("https://gist.githubusercontent.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521/raw/xxyx.js") with enable=${enabled}, tag=晓晓优选立即执行, img_url="play.circle", timeout=300
+generic then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/xxyx.js") with enable=${enabled}, tag=晓晓优选立即执行, img_url="play.circle", timeout=300
 
 [MITM]
 

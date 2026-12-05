@@ -4,6 +4,10 @@
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://lh3.googleusercontent.com/a-/AOh14GhsfWTsO-rwr0yvvnB8y7S7SwwRlH3g6JH4JqMb=s96-c
 
+# 脚本已托管在本人仓库（gist 在国内常解析失败，故改为 raw 直链）
+# 若 raw 也拉不动，把下面 3 处地址换成 jsDelivr 镜像：
+# https://cdn.jsdelivr.net/gh/WalterYang689/qx_use@main/scripts/wmbwc.js
+
 [Argument]
 
 enabled = switch,true,tag=启用插件
@@ -13,13 +17,13 @@ cron_time = input,"20 9 * * *",tag=签到时间(cron)
 [Script]
 
 # 抓取账号：打开 App →「我的」页面
-request if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/user\/api_user_info_one/ then script("https://gist.githubusercontent.com/Sliverkiss/49a9ffb2169a2becc33bf4fdbf6eb99a/raw/wmbwc.js") with enable=${enabled}, tag=歪麦Cookie, timeout=30, requires_body=true
+request if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/user\/api_user_info_one/ then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/wmbwc.js") with enable=${enabled}, tag=歪麦Cookie, timeout=30, requires_body=true
 
 # 每日自动签到
-cron ${cron_time} then script("https://gist.githubusercontent.com/Sliverkiss/49a9ffb2169a2becc33bf4fdbf6eb99a/raw/wmbwc.js") with enable=${enabled}, tag=歪麦签到, timeout=300
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/wmbwc.js") with enable=${enabled}, tag=歪麦签到, timeout=300
 
 # 手动执行一次（Loon 脚本页可点）
-generic then script("https://gist.githubusercontent.com/Sliverkiss/49a9ffb2169a2becc33bf4fdbf6eb99a/raw/wmbwc.js") with enable=${enabled}, tag=歪麦立即执行, img_url="play.circle", timeout=300
+generic then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/wmbwc.js") with enable=${enabled}, tag=歪麦立即执行, img_url="play.circle", timeout=300
 
 [MITM]
 
