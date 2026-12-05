@@ -2,7 +2,7 @@
 #!desc= 晓晓优选每日签到，自动领能量
 #!author= HiYoung
 #!homepage= https://github.com/WalterYang689/
-#!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/xxyx_1623308434_512.png
+#!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/xxyx_1623308434.png
 
 # 开关说明
 # 获取CK：只控制「我的」页面抓 token，抓完可以关掉，不影响定时任务
