@@ -168,7 +168,8 @@ def main():
                     name = abbr
                     print(f"  ⚠️  {fn} 未查到名称且无缓存，回退为缩写：{name}")
         else:
-            name = stem
+            # 无 appId 的图标（TestFlight / 安卓应用等）：允许用文件名在缓存里手工登记中文名
+            name = str(cache.get(stem) or stem)
 
         icons.append({"name": name, "url": base_url + urllib.parse.quote(fn)})
 

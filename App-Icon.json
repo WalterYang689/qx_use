@@ -1,6 +1,6 @@
 {
     "name": "HiYoung图标库",
-    "description": "作者：WalterYang689｜更新时间：2026-12-05 23:05",
+    "description": "作者：WalterYang689｜更新时间：2026-12-05 23:47",
     "icons": [
         {
             "name": "阿里云盘",
@@ -9,6 +9,10 @@
         {
             "name": "哔哩哔哩",
             "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/blbl_736536022.png"
+        },
+        {
+            "name": "蛋蛋不语",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/ddby.png"
         },
         {
             "name": "淘宝闪购",
