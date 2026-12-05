@@ -401,6 +401,10 @@ def main():
 
     os.makedirs(args.out, exist_ok=True)
     alias = load_alias()
+    # 默认顺带查一下仓库的 icon 目录，避免和历史图标重复
+    repo_icon = os.path.expanduser("~/Documents/github/qx_use/icon")
+    if not args.check and os.path.isdir(repo_icon):
+        args.check.append(repo_icon)
     dirs = [args.out] + list(args.check)
     regions = [args.country] + ([args.fallback] if args.fallback.lower() != "none" else [])
     todo = [("name", n) for n in args.names] + [("id", i) for i in args.id]
@@ -475,6 +479,8 @@ def main():
         f"新增 {len(ok)}｜已存在 {len(skipped)}｜失败 {len(failed)}"
         f"｜{args.size}×{args.size}｜目录 {os.path.abspath(args.out)}"
     )
+    if args.check:
+        print("  同时检查：" + "、".join(os.path.abspath(os.path.expanduser(d)) for d in args.check))
     for name, aid, region, path in ok:
         print(f"  + {os.path.basename(path)}  ←  {name} ({region.upper()})")
     if skipped:
