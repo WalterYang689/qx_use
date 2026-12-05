@@ -4,6 +4,11 @@
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/xxyx_1623308434.png
 #!loon_version= 3.5.1(983)
+#!tag= 薅羊毛,签到
+
+# 类型：薅羊毛 / 签到类脚本插件（自用）
+# 说明：脚本会读取本机请求里的账号 token 用于签到，CK 只存在本机，插件内不含任何账号信息
+# 仅供自己使用，没有 CK 的人导入后会直接报错，不建议对外分发
 
 # 开关说明
 # 获取CK：只控制「我的」页面抓 token，抓完可以关掉，不影响定时任务
