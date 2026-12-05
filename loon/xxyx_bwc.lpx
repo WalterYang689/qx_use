@@ -5,7 +5,7 @@
 #!icon= https://lh3.googleusercontent.com/a-/AOh14GhsfWTsO-rwr0yvvnB8y7S7SwwRlH3g6JH4JqMb=s96-c
 
 # 开关说明
-# 抓取Cookie：只控制「我的」页面抓 token，抓完可以关掉，不影响定时任务
+# 获取CK：只控制「我的」页面抓 token，抓完可以关掉，不影响定时任务
 # 定时任务：控制每日签到，关掉后不再产生定时任务
 
 # 脚本来自原作者 Sliverkiss（gist）
@@ -13,7 +13,7 @@
 
 [Argument]
 
-cookie_enable = switch,true,tag=抓取Cookie
+cookie_enable = switch,true,tag=获取CK
 
 task_enable = switch,true,tag=定时任务
 
@@ -21,7 +21,7 @@ cron_time = input,"10 9 * * *",tag=签到时间
 
 [Script]
 
-# 抓取 token：打开 App →「我的」页面，看到"更新token成功"即可把「抓取Cookie」关掉
+# 抓取 token：打开 App →「我的」页面，看到"更新token成功"即可把「获取CK」关掉
 response if ${url} ~= /^https:\/\/xxyx-client-api\.xiaoxiaoyouxuan\.com\/my/ then script("https://gist.githubusercontent.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521/raw/xxyx.js") with enable=${cookie_enable}, tag="晓晓优选Cookie", timeout=30, requires_body=true
 
 # 每日自动签到 + 做完任务列表
