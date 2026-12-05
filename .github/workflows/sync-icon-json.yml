@@ -1,0 +1,38 @@
+name: Sync App-Icon.json
+
+# 每次 push 到 main 都运行；脚本幂等，icon/ 无变化时不会产生空提交。
+# 也支持在 Actions 页面手动触发。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-icons:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Rebuild App-Icon.json from icon/
+        run: python3 sync_icon_json.py
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add App-Icon.json icon-names.json
+          if git diff --cached --quiet; then
+            echo "No icon changes, skip commit."
+          else
+            git commit -m "chore: sync App-Icon.json [skip ci]"
+            git push
+          fi

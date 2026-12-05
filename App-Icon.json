@@ -1,0 +1,50 @@
+{
+    "name": "qx_use App图标库",
+    "description": "作者：WalterYang689｜更新时间：2026-12-05 23:05",
+    "icons": [
+        {
+            "name": "阿里云盘",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/alyp_1494661473.png"
+        },
+        {
+            "name": "哔哩哔哩",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/blbl_736536022.png"
+        },
+        {
+            "name": "淘宝闪购",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/elm_507161324.png"
+        },
+        {
+            "name": "京东",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/jd_414245413.png"
+        },
+        {
+            "name": "美团",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/mt_423084029.png"
+        },
+        {
+            "name": "小象超市",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/mtmc_1444411068.png"
+        },
+        {
+            "name": "淘宝",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/tb_387682726.png"
+        },
+        {
+            "name": "微博",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/wb_350962117.png"
+        },
+        {
+            "name": "歪麦霸王餐",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/wmbwc_1594005716.png"
+        },
+        {
+            "name": "晓晓优选",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/xxyx_1623308434.png"
+        },
+        {
+            "name": "中国移动",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/zgyd_583700738.png"
+        }
+    ]
+}
