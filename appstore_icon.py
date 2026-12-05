@@ -2,23 +2,30 @@
 # -*- coding: utf-8 -*-
 """App Store 图标批量下载器（默认输出 iOS 圆角图标，512×512）
 
-走 iTunes 接口拿原图，再用超椭圆（squircle，exp=5）切角，效果等同
-iOS 快捷指令里的「给图像加蒙版 → 图标」，但可以批量落地成文件。
+命名规则：<英文缩写/拼音首字母>_<appId>_<尺寸>.png
+去重规则：按 appId + 尺寸 判断，已存在则跳过（--force 强制重下）。
+
+拼音首字母借助 macOS 自带的 CFStringTransform（首次运行会用 swiftc 编译一次小工具，
+之后缓存在 ~/Library/Caches/appstore_icon/）。没有 swiftc 时退化为英文 slug。
 
 用法：
   python3 appstore_icon.py 微信 抖音                 # 逐个确认候选
   python3 appstore_icon.py --yes 微信 抖音            # 直接取最佳匹配
   python3 appstore_icon.py --size 1024 微信          # 1024 圆角图
   python3 appstore_icon.py --square 微信             # 不切角，出原始方图
+  python3 appstore_icon.py --force 微信              # 忽略已存在，强制重下
+  python3 appstore_icon.py --check ~/Documents/github/qx_use/icon 微信
   python3 appstore_icon.py --id 414478124
   python3 appstore_icon.py --url 'https://apps.apple.com/cn/app/id414478124'
 """
 
 import argparse
+import glob
 import json
 import os
 import re
 import struct
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -27,6 +34,17 @@ import zlib
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 API = "https://itunes.apple.com"
+CACHE = os.path.expanduser("~/Library/Caches/appstore_icon")
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+PY_HELPER_SRC = '''
+import Foundation
+for s in CommandLine.arguments.dropFirst() {
+    let latin = s.applyingTransform(.toLatin, reverse: false) ?? s
+    let plain = latin.folding(options: [.diacriticInsensitive], locale: Locale(identifier: "en_US"))
+    print(plain.unicodeScalars.filter { $0.isASCII }.map(String.init).joined())
+}
+'''
 
 
 # ---------------------------------------------------------------- 网络
@@ -67,6 +85,78 @@ def with_size(url, size):
     if n == 0:
         new = re.sub(r"\.(jpg|jpeg|webp)$", ".png", url, flags=re.I)
     return new
+
+
+# ---------------------------------------------------------------- 拼音 → 缩写
+def _pinyin_helper():
+    """返回可用的拼音转换程序路径，必要时编译一次并缓存。"""
+    exe = os.path.join(CACHE, "pinyin")
+    if os.path.exists(exe):
+        return exe
+    if not (os.path.exists("/usr/bin/swiftc") or os.path.exists("/usr/bin/swift")):
+        return None
+    try:
+        os.makedirs(CACHE, exist_ok=True)
+        src = os.path.join(CACHE, "pinyin.swift")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write(PY_HELPER_SRC)
+        print("  · 首次运行，正在编译拼音小工具（约 20 秒，只需一次）…")
+        subprocess.run(
+            ["/usr/bin/swiftc", "-O", src, "-o", exe],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=180,
+        )
+        return exe if os.path.exists(exe) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def pinyin_of(names):
+    """批量转成不带声调的拼音，返回与输入等长的列表；失败时原样返回。"""
+    exe = _pinyin_helper()
+    if not exe or not names:
+        return list(names)
+    try:
+        out = subprocess.run(
+            [exe] + list(names), capture_output=True, text=True, timeout=30
+        ).stdout.splitlines()
+        if len(out) == len(names):
+            return out
+    except Exception:  # noqa: BLE001
+        pass
+    return list(names)
+
+
+def abbr_of(name, alias=None):
+    """英文名取词首字母，中文名取拼音首字母。"""
+    if alias and name in alias:
+        return alias[name]
+    src = (name or "").strip()
+    if not src:
+        return "app"
+    roman = pinyin_of([src])[0]
+    toks = [t for t in re.split(r"[^A-Za-z0-9]+", roman) if t]
+    if not toks:
+        return "app"
+    has_cjk = bool(re.search(r"[\u4e00-\u9fff]", src))
+    if has_cjk or len(toks) >= 2:
+        a = "".join(t[0] for t in toks).lower()
+    else:
+        a = toks[0].lower()
+    return a[:12] or "app"
+
+
+def load_alias():
+    path = os.path.join(HERE, "aliases.json")
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return {str(k): str(v) for k, v in json.load(f).items()}
+        except Exception:  # noqa: BLE001
+            print(f"  ⚠️  aliases.json 解析失败，已忽略")
+    return {}
 
 
 # ---------------------------------------------------------------- PNG 读写
@@ -178,8 +268,8 @@ def squircle(w, h, rgba, n=5.0, ss=4):
         for k in range(ss):
             yn = ((y + (k + 0.5) / ss) / h) * 2 - 1
             t = 1.0 - abs(yn) ** n
-            xb = (t ** (1.0 / n)) if t > 0 else 0.0   # 该行允许的半宽（归一化）
-            xd = xb * c                                # 换算成像素
+            xb = (t ** (1.0 / n)) if t > 0 else 0.0
+            xd = xb * c
             for x in range(w):
                 d0 = abs(x - c)
                 d1 = abs(x + 1 - c)
@@ -235,6 +325,21 @@ def choose(results, term, auto):
         print(f"  ✓ 名称完全匹配：{fmt(exact[0])}")
         return exact[0]
 
+    # 「淘宝-万能的淘宝！」「哔哩哔哩-弹幕番剧…」这类：主名之后跟的是分隔符或口号
+    primary = [
+        r
+        for r in results
+        if term.strip()
+        and re.match(
+            r"^" + re.escape(term.strip()) + r"(?![0-9A-Za-z\u4e00-\u9fff])",
+            r.get("trackName") or "",
+            re.I,
+        )
+    ]
+    if primary:
+        print(f"  ✓ 主名称匹配：{fmt(primary[0])}")
+        return primary[0]
+
     if q and not any(q in norm(r.get("trackName")) for r in results):
         print(f"  ⚠️  没有名称完全一致的 App，「{term}」可能在该区域未上架")
 
@@ -257,20 +362,28 @@ def choose(results, term, auto):
         print("  序号无效，请重试。")
 
 
-def safe_name(s):
-    return re.sub(r'[\\/:*?"<>|\s]+', "_", s).strip("_")[:60] or "app"
+def existing(app_id, size, dirs):
+    """按 appId + 尺寸 找已下载文件，返回第一个命中路径。"""
+    if size is None:
+        return None
+    for d in dirs:
+        for f in glob.glob(os.path.join(os.path.expanduser(d), f"*_{app_id}_{size}.png")):
+            return f
+    return None
 
 
 def main():
     ap = argparse.ArgumentParser(description="批量下载 App Store 图标（默认 iOS 圆角，512×512）")
     ap.add_argument("names", nargs="*", help="App 名称，可多个")
-    ap.add_argument("--id", nargs="*", default=[], help="App ID，可多个")
-    ap.add_argument("--url", nargs="*", default=[], help="App Store 链接，可多个")
+    ap.add_argument("--id", action="append", default=[], help="App ID，可重复传")
+    ap.add_argument("--url", action="append", default=[], help="App Store 链接，可重复传")
     ap.add_argument("--size", type=int, default=512, choices=[512, 1024], help="边长，默认 512")
     ap.add_argument("--out", default="icons", help="输出目录，默认 ./icons")
+    ap.add_argument("--check", action="append", default=[], help="额外检查的目录，可重复传")
     ap.add_argument("--country", default="cn", help="首选区域，默认 cn")
     ap.add_argument("--fallback", default="us", help="兜底区域，默认 us；传 none 关闭")
     ap.add_argument("--square", action="store_true", help="不切圆角，输出原始方图")
+    ap.add_argument("--force", action="store_true", help="忽略已存在，强制重新下载")
     ap.add_argument("--yes", "-y", action="store_true", help="不交互，直接取最佳匹配")
     ap.add_argument("--limit", type=int, default=8, help="候选数量，默认 8")
     args = ap.parse_args()
@@ -287,12 +400,21 @@ def main():
         sys.exit(1)
 
     os.makedirs(args.out, exist_ok=True)
+    alias = load_alias()
+    dirs = [args.out] + list(args.check)
     regions = [args.country] + ([args.fallback] if args.fallback.lower() != "none" else [])
     todo = [("name", n) for n in args.names] + [("id", i) for i in args.id]
-    ok, failed = [], []
+    ok, skipped, failed = [], [], []
 
     for kind, value in todo:
         print(f"\n▶ {value}")
+        if kind == "id":
+            hit = existing(value, args.size, dirs)
+            if hit and not args.force:
+                print(f"  ⏭ 已存在，跳过：{hit}")
+                skipped.append(value)
+                continue
+
         picked = None
         for idx, region in enumerate(regions):
             results = lookup(value, region) if kind == "id" else search(value, region, args.limit)
@@ -312,15 +434,23 @@ def main():
             failed.append(value)
             continue
 
+        app_id = picked.get("trackId")
+        hit = None if args.force else existing(app_id, args.size, dirs)
+        if hit:
+            print(f"  ⏭ 已存在，跳过：{hit}")
+            skipped.append(value)
+            continue
+
         src = picked.get("artworkUrl512") or picked.get("artworkUrl100") or ""
         if not src:
             print("  ✗ 该结果没有封面图字段")
             failed.append(value)
             continue
 
-        name = safe_name(value if kind == "name" else picked.get("trackName", value))
+        base = value if kind == "name" else picked.get("trackName", value)
+        abbr = abbr_of(base, alias)
         suffix = "" if not args.square else "_square"
-        path = os.path.join(args.out, f"{name}_{picked.get('trackId')}_{args.size}{suffix}.png")
+        path = os.path.join(args.out, f"{abbr}_{app_id}_{args.size}{suffix}.png")
         try:
             data = http_get(with_size(src, args.size))
             if not args.square:
@@ -334,19 +464,24 @@ def main():
                 f"  ✓ 已保存 {path}（{len(data)/1024:.1f} KB，{shape}，"
                 f"{picked['_region'].upper()}，实际 App：{picked.get('trackName')}）"
             )
-            ok.append((picked.get("trackName"), picked.get("trackId"), picked["_region"], path))
+            ok.append((picked.get("trackName"), app_id, picked["_region"], path))
         except Exception as e:  # noqa: BLE001
             print(f"  ✗ {e}")
             failed.append(value)
         time.sleep(0.4)
 
     print("\n" + "=" * 60)
-    print(f"成功 {len(ok)} 个，失败 {len(failed)} 个｜{args.size}×{args.size}｜目录 {os.path.abspath(args.out)}")
+    print(
+        f"新增 {len(ok)}｜已存在 {len(skipped)}｜失败 {len(failed)}"
+        f"｜{args.size}×{args.size}｜目录 {os.path.abspath(args.out)}"
+    )
     for name, aid, region, path in ok:
-        print(f"  · {name} (ID {aid}, {region.upper()}) → {os.path.basename(path)}")
+        print(f"  + {os.path.basename(path)}  ←  {name} ({region.upper()})")
+    if skipped:
+        print("  跳过：" + "、".join(skipped))
     if failed:
-        print("  未完成：" + "、".join(failed))
-    return 0 if ok else 2
+        print("  失败：" + "、".join(failed))
+    return 0 if ok or skipped else 2
 
 
 if __name__ == "__main__":
