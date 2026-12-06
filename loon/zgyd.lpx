@@ -6,7 +6,10 @@
 #!loon_version= 3.5.1(983)
 #!tag= 薅羊毛,签到
 
-# 自用签到插件，脚本来自 MaYIHEI/paperclip
+# 自用签到插件
+# 来源：https://github.com/MaYIHEI/paperclip/blob/main/loon/paperclip-checkin/paperclip-checkin.lpx
+# 原插件：https://github.com/MaYIHEI/paperclip/blob/main/loon/cmcc/cmcc.lpx
+# 脚本：https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/cmcc/cmcc.js
 # 开关：获取CK 只抓登录凭证，定时任务 控制每日签到
 
 [Argument]
