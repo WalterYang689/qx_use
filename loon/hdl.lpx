@@ -1,0 +1,30 @@
+#!name= 海底捞签到
+#!desc= 微信小程序「海底捞」每日签到领菜品碎片。先开「获取CK」，进小程序「我的」触发签到接口抓到 token，之后定时自动签到。签到时间可自行修改。
+#!author= Sliverkiss, MaYIHEI
+#!homepage= https://github.com/MaYIHEI/paperclip/tree/main/miniprogram/haidilao
+#!icon= https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/haidilao.png
+#!loon_version= 3.5.1(983)
+#!tag= 薅羊毛,签到
+
+# 自用签到插件，token 仅存本机，脚本来自 MaYIHEI/paperclip
+# 开关：获取CK 只抓 token，定时任务 控制每日签到
+
+[Argument]
+
+cookie_enable = switch,true,tag=获取CK,desc=打开微信小程序「海底捞」→「我的」→ 任意签到入口，收到 Cookie 获取成功通知后可关
+
+task_enable = switch,true,tag=定时任务
+
+cron_time = input,"30 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:30
+
+[Script]
+
+# 抓取签到 token
+request if ${url} ~= /^https:\/\/superapp-public\.kiwa-tech\.com\/activity\/wxapp\/signin\/(query|querySite|querySwitch|queryFragment|signin)/i then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/miniprogram/haidilao/haidilao.js") with enable=${cookie_enable}, tag="海底捞 Cookie", img_url="https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/haidilao.png", timeout=30
+
+# 每日自动签到
+cron ${cron_time} then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/miniprogram/haidilao/haidilao.js") with enable=${task_enable}, tag="海底捞签到", img_url="https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/haidilao.png", timeout=60
+
+[MITM]
+
+hostname = superapp-public.kiwa-tech.com
