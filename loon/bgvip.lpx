@@ -16,4 +16,4 @@ response if ${url} ~= /\/v1\/user\/overview\/userinfo/ then script("https://raw.
 
 [MITM]
 
-hostname = *.gm816.com
+hostname = appapi.gm816.com

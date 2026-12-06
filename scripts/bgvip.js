@@ -9,7 +9,7 @@
 ^https?:\/\/.+\/v1\/user\/overview\/userinfo url script-response-body https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bgvip.js
 
 [mitm]
-hostname = *.gm816.com
+hostname = appapi.gm816.com
 
 *************************************/
 
