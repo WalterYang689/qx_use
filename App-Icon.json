@@ -1,6 +1,6 @@
 {
     "name": "HiYoung图标库",
-    "description": "作者：WalterYang689｜更新时间：2026-12-05 23:47",
+    "description": "作者：WalterYang689｜更新时间：2026-12-06 11:31",
     "icons": [
         {
             "name": "阿里云盘",
@@ -45,6 +45,10 @@
         {
             "name": "晓晓优选",
             "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/xxyx_1623308434.png"
+        },
+        {
+            "name": "支付宝",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/zfb_333206289.png"
         },
         {
             "name": "中国移动",
