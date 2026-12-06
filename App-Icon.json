@@ -1,6 +1,6 @@
 {
     "name": "HiYoung图标库",
-    "description": "作者：WalterYang689｜更新时间：2026-12-06 13:47",
+    "description": "作者：WalterYang689｜更新时间：2026-12-06 13:55",
     "icons": [
         {
             "name": "阿里云盘",
@@ -21,6 +21,10 @@
         {
             "name": "京东",
             "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/jd_414245413.png"
+        },
+        {
+            "name": "夸克",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kk_1160172628.png"
         },
         {
             "name": "夸克网盘",
