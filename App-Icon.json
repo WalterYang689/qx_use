@@ -1,10 +1,18 @@
 {
     "name": "HiYoung图标库",
-    "description": "作者：WalterYang689｜更新时间：2026-12-06 13:55",
+    "description": "作者：WalterYang689｜更新时间：2026-12-06 15:04",
     "icons": [
         {
             "name": "阿里云盘",
             "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/alyp_1494661473.png"
+        },
+        {
+            "name": "波点音乐",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/bdyl_1541981555.png"
+        },
+        {
+            "name": "Bitget",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/bitget_1442778704.png"
         },
         {
             "name": "哔哩哔哩",
