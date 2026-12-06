@@ -1,0 +1,30 @@
+#!name= bgvip
+#!desc= 每日查询账号 VIP 等级
+#!author= HiYoung
+#!homepage= https://github.com/WalterYang689/
+#!loon_version= 3.5.1(983)
+#!tag= 自用,查询
+
+# 自用插件，CK 仅存本机，无 CK 无法使用，不建议对外分发
+# 开关：获取CK 抓一次 token 后即可关闭，定时任务 控制每日查询
+# 脚本自维护，位于本仓库 scripts/bgvip.js
+
+[Argument]
+
+cookie_enable = switch,true,tag=获取CK,desc=打开 App 进「我的」，抓到后自动写入本地存储，可随手关掉
+
+task_enable = switch,true,tag=定时任务
+
+cron_time = input,"30 9 * * *",tag=查询时间,desc=五段 cron 表达式，默认每天 09:30
+
+[Script]
+
+# 抓 token：App 打开「我的」会打这个接口
+response if ${url} ~= /^https:\/\/appapi\.gm816\.com:8443\/v1\/user\/overview\/userinfo/ then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bgvip.js") with enable=${cookie_enable}, tag="bgvip CK", timeout=30, requires_body=false
+
+# 每日查询 VIP 等级
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bgvip.js") with enable=${task_enable}, tag="bgvip 查询", timeout=60
+
+[MITM]
+
+hostname = appapi.gm816.com
