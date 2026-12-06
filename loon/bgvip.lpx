@@ -1,29 +1,22 @@
-#!name= bgvip
-#!desc= 每日查询账号 VIP 等级
-#!author= HiYoung
-#!homepage= https://github.com/WalterYang689/
-#!loon_version= 3.5.1(983)
-#!tag= 自用,查询
+#!name=bgvip VIP 等级改写（等级 4）
+#!desc=bgvip 账号信息改写：把 /v1/user/overview/userinfo 返回的 vipLevel 改成 4、vipLevelDesc 同步；只改客户端显示，不动服务端。
+#!author=HiYoung
+#!homepage=https://github.com/WalterYang689/qx_use/blob/main/loon/bgvip.lpx
+#!loon_version=3.5.1(983)
+#!date=2026-12-06
 
-# 自用插件，CK 仅存本机，无 CK 无法使用，不建议对外分发
-# 开关：获取CK 抓一次 token 后即可关闭，定时任务 控制每日查询
-# 脚本自维护，位于本仓库 scripts/bgvip.js
+# 功能：拦截账号信息接口响应，把 data.userInfo.vipLevel 改写为 4，vipLevelDesc 一并改成「vip等级为4」。
+# 兼容性：接口返回 HTTP 200 + code "00000"，本插件对非 00000 的响应原样放行，不会误改错误页。
+# 使用条件：先登录 bgvip；Loon 中启用插件与脚本、开启 MITM 并信任证书。
+# 限制：只影响客户端收到的数据，服务端权益不变；体验会员相关字段（vipExperience*）不做任何改动。
 
 [Argument]
 
-cookie_enable = switch,true,tag=获取CK,desc=打开 App 进「我的」，抓到后自动写入本地存储，可随手关掉
-
-task_enable = switch,true,tag=定时任务
-
-cron_time = input,"30 9 * * *",tag=查询时间,desc=五段 cron 表达式，默认每天 09:30
+vip_level = input,"4",tag=目标等级,desc=改写后的 VIP 等级，默认 4
 
 [Script]
 
-# 抓 token：App 打开「我的」会打这个接口
-response if ${url} ~= /^https:\/\/appapi\.gm816\.com:8443\/v1\/user\/overview\/userinfo/ then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bgvip.js") with enable=${cookie_enable}, tag="bgvip CK", timeout=30, requires_body=false
-
-# 每日查询 VIP 等级
-cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bgvip.js") with enable=${task_enable}, tag="bgvip 查询", timeout=60
+response if ${url} ~= /^https:\/\/appapi\.gm816\.com:8443\/v1\/user\/overview\/userinfo/ then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bgvip.js") with requires_body=true, tag="bgvip VIP", timeout=30
 
 [MITM]
 
