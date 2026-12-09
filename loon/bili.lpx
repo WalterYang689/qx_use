@@ -1,0 +1,48 @@
+#!name= B站签到
+#!desc= 打开 B 站自动弹扫码通知，登录后每日自动签到
+#!author= HiYoung
+#!homepage= https://github.com/WalterYang689/
+#!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/blbl_736536022.png
+#!loon_version= 3.5.1(983)
+#!tag= 薅羊毛,签到
+
+# 自用签到插件，登录态只存本机，没有登录态无法使用，不建议对外分发
+# 脚本来自 zhiaon 的 Surge 模块（son.zhiaon.top/m/bili-checkin.sgmodule），已改为 Loon 可用的版本
+# 开关：自动弹码 只管出二维码，定时任务 只管自动签到，两边互不影响
+
+[Argument]
+
+qr_enable = switch,true,tag=自动弹码,desc=打开 B 站时自动弹二维码通知，扫完登录态存在本机
+
+task_enable = switch,true,tag=定时任务
+
+cron_time = input,"10 9 * * *",tag=签到时间,desc=五段 cron，默认每天 09:10
+
+auto_enable = switch,true,tag=自动签到,desc=关闭后定时任务不发送任何签到请求
+
+share_enable = switch,false,tag=自动分享,desc=分享任务未完成时自动分享一条热门视频
+
+coin_num = input,0,type=number,tag=自动投币数量,desc=0 关闭，1 或 2 表示每次投出的硬币数
+
+notify_fail = switch,true,tag=失败通知,desc=未登录、登录失效或部分失败时才通知
+
+cookie_input = input,"-",tag=手动Cookie,desc=含 SESSDATA 与 bili_jct 的完整 Cookie，填 - 表示用扫码保存的登录态
+
+[Script]
+
+# 自动弹码：命中 B 站启动请求后出码，扫完自动保存登录态
+request if ${url} ~= /^https:\/\/app\.bilibili\.com\//i then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bili-checkin.js", {${auto_enable}, ${share_enable}, ${coin_num}, ${cron_time}, ${notify_fail}, ${qr_enable}, ${cookie_input}}) with enable=${qr_enable}, tag="B站自动弹码", timeout=20
+
+# 每日定时签到，按设备日期去重，失败不重试
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bili-checkin.js", {${auto_enable}, ${share_enable}, ${coin_num}, ${cron_time}, ${notify_fail}, ${qr_enable}, ${cookie_input}}) with enable=${task_enable}, tag="B站定时签到", timeout=300
+
+# 手动入口：插件详情页点脚本运行
+generic then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bili-checkin.js", {${auto_enable}, ${share_enable}, ${coin_num}, ${cron_time}, ${notify_fail}, ${qr_enable}, ${cookie_input}}) with tag="B站扫码登录", timeout=30
+
+generic then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bili-checkin.js", {${auto_enable}, ${share_enable}, ${coin_num}, ${cron_time}, ${notify_fail}, ${qr_enable}, ${cookie_input}}) with tag="B站立即签到", timeout=300
+
+generic then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/bili-checkin.js", {${auto_enable}, ${share_enable}, ${coin_num}, ${cron_time}, ${notify_fail}, ${qr_enable}, ${cookie_input}}) with tag="B站签到状态", timeout=30
+
+[MITM]
+
+hostname = app.bilibili.com
