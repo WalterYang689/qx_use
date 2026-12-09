@@ -205,17 +205,67 @@ function checkin() {
     }
     const d = r.data || {};
     if (String(d.today) === "1") {
-      notify("今日已签到", "连续 " + (d.signnum || 0) + " 天，VIP" + (d.vip || "-"));
+      summary(token, "今日已签到", d.signnum);
       return;
     }
     request("POST", "/User/user_sign", { type: 1 }, token, function (r2) {
       if (!r2 || r2.code !== 200) {
         const m = msgOf(r2);
-        notify(m.indexOf("已签到") >= 0 ? "今日已签到" : "签到失败", m);
+        if (m.indexOf("已签到") >= 0) {
+          summary(token, "今日已签到", d.signnum);
+          return;
+        }
+        summary(token, "签到失败", d.signnum, m);
         return;
       }
       const d2 = r2.data || {};
-      notify("签到成功", "连续 " + (d2.mum || "-") + " 天，VIP" + (d2.vip || "-"));
+      summary(token, "签到成功", d2.mum || d.signnum);
+    });
+  });
+}
+
+/* ---------------- 账户信息 ---------------- */
+
+function money(v) {
+  const n = Number(v);
+  return isNaN(n) ? String(v == null ? "0.00" : v) : n.toFixed(2);
+}
+
+function fmtTime(ts) {
+  const sec = Number(ts);
+  if (!sec) return "";
+  const d = new Date(sec * 1000);
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+
+function vipText(info) {
+  let left = "";
+  if (info.expire_time) {
+    const days = Math.ceil((Number(info.expire_time) * 1000 - Date.now()) / 86400000);
+    left = days > 0 ? "剩 " + days + " 天" : "已过期";
+  }
+  const raw = info.expire_date || "";
+  const date = raw ? raw.split(" ")[0] : fmtTime(info.expire_time);
+  if (!left && !date) return "";
+  if (!left) return "VIP " + date + " 到期";
+  return "VIP " + left + (date ? "，" + date + " 到期" : "");
+}
+
+function summary(token, title, signnum, err) {
+  request("GET", "/User/index", null, token, function (u) {
+    const info = u && u.code === 200 && u.data ? u.data : {};
+    request("POST", "/User/get_total", {}, token, function (t) {
+      const tot = t && t.code === 200 && t.data ? t.data : {};
+      const lines = [];
+      if (err) lines.push("原因：" + err);
+      if (signnum) lines.push("连续签到 " + signnum + " 天");
+      const vip = vipText(info);
+      if (vip) lines.push(vip);
+      lines.push("余额 " + money(info.balance) + "，可提现 " + money(info.profit));
+      lines.push(
+        "累计收益 " + money(tot.total_profit != null ? tot.total_profit : info.profit) + "，红包 " + (tot.red_num != null ? tot.red_num : 0) + " 个"
+      );
+      notify(title, lines.join("\n"));
     });
   });
 }
