@@ -1,6 +1,6 @@
 {
     "name": "HiYoung图标库",
-    "description": "作者：WalterYang689｜更新时间：2026-12-08 00:52",
+    "description": "作者：WalterYang689｜更新时间：2026-12-09 20:20",
     "icons": [
         {
             "name": "阿里云盘",
@@ -49,6 +49,10 @@
         {
             "name": "美团外卖",
             "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/mtwi_737310995.png"
+        },
+        {
+            "name": "去哪儿旅行",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/qne_395096736.png"
         },
         {
             "name": "淘宝",
