@@ -261,10 +261,12 @@ function summary(token, title, signnum, err) {
       if (signnum) lines.push("连续签到 " + signnum + " 天");
       const vip = vipText(info);
       if (vip) lines.push(vip);
-      lines.push("余额 " + money(info.balance) + "，可提现 " + money(info.profit));
+      lines.push("余额 " + money(info.balance) + "（可提现）");
       lines.push(
         "累计收益 " + money(tot.total_profit != null ? tot.total_profit : info.profit) + "，红包 " + (tot.red_num != null ? tot.red_num : 0) + " 个"
       );
+      const commission = Number(info.profit);
+      if (!isNaN(commission) && commission > 0) lines.push("佣金 " + money(commission));
       notify(title, lines.join("\n"));
     });
   });
