@@ -20,6 +20,7 @@ https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/wsgw.lpx
 https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/zgyd.lpx
 https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/hdl.lpx
 https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/mcyp.lpx
+https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/hshtl.lpx
 ```
 
 ## 图标

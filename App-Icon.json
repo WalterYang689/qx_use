@@ -1,6 +1,6 @@
 {
     "name": "HiYoung图标库",
-    "description": "作者：WalterYang689｜更新时间：2026-12-09 20:20",
+    "description": "作者：WalterYang689｜更新时间：2026-12-10 07:35",
     "icons": [
         {
             "name": "阿里云盘",
@@ -25,6 +25,10 @@
         {
             "name": "淘宝闪购",
             "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/elm_507161324.png"
+        },
+        {
+            "name": "灰太狼霸王餐",
+            "url": "https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/hshtl_1597723177.png"
         },
         {
             "name": "京东",
