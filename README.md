@@ -42,7 +42,7 @@ python3 update_all_icons.py --dry-run  # 只看哪些会变，不写盘
 python3 update_all_icons.py --only mt zfb   # 只更新指定缩写或 appId
 ```
 
-不想用命令行：GitHub → Actions → **Update All App Icons** → Run workflow，跑完自动提交。
+纯本地脚本，不走 Actions；跑完自己 `git add icon && git commit && git push` 即可（push 后 Actions 会重建 json）。
 
 脚本按 `icon/` 里的文件名取 appId，逐个查 App Store（国区优先、美区兜底），重新切 512 圆角，和本地逐字节比对：
 一致的跳过，源图变了就原地覆盖，**文件名保持不变**所以 `App-Icon.json` 里的链接不会失效。
