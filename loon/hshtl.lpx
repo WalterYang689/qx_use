@@ -1,5 +1,5 @@
 #!name= 灰太狼霸王餐
-#!desc= 鸿食灰太狼每日签到，查签到状态并自动签
+#!desc= 鸿食灰太狼每日签到，通知带会员到期与余额
 #!author= HiYoung
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/hshtl_1597723177.png
@@ -8,7 +8,8 @@
 
 # 自用签到插件，token 仅存本机，无 token 无法使用，不建议对外分发
 # 开关：获取CK 只抓 token，定时任务 控制每日签到
-# 该站点无现成脚本，接口逆向 HAR 写成，请求体与响应体均为 base64(JSON)
+# 该站点无现成脚本，接口按 HAR 逆向，请求体与响应体均为 base64(JSON)
+# 脚本按 Env.js 写法，token 存在 hshtl_data 变量里，支持多账号
 
 [Argument]
 
@@ -21,7 +22,7 @@ cron_time = input,"40 9 * * *",tag=签到时间,desc=五段 cron 表达式，默
 [Script]
 
 # 抓取 token：打开 App →「我的」页面，看到"更新token成功"即可把「获取CK」关掉
-response if ${url} ~= /^https:\/\/app\.szhsbwc\.top\/admin\.php\/api\/User\/index/ then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/hshtl.js") with enable=${cookie_enable}, tag="灰太狼Cookie", timeout=20
+response if ${url} ~= /^https:\/\/app\.szhsbwc\.top\/admin\.php\/api\/User\/index/ then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/hshtl.js") with enable=${cookie_enable}, tag="灰太狼Cookie", timeout=20, requires_body=true
 
 # 每日自动签到：先查 sign_log，今天没签再调 user_sign
 cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/hshtl.js") with enable=${task_enable}, tag="灰太狼签到", timeout=60
