@@ -11,7 +11,7 @@
 说明：签到接口、参数抓取思路参考原脚本，已改写为 Env.js 结构并精简为单账号
 ------------------------------------------
 @Description:
-夸克网盘 每日签到领容量，通知带本次奖励与连续天数
+夸克网盘 每日签到领容量，通知带本次奖励、签到累计容量、网盘总容量/已用/剩余、连续天数
 
 脚本兼容：Loon（其它环境未测）
 抓参数：打开一次夸克网盘 App（进签到页）
@@ -20,6 +20,7 @@
 接口：https://drive-m.quark.cn/1/clouddrive/capacity/growth（旧域名 drive-member 同样兼容）
 状态：GET  /info  签到：POST /sign  body {"sign_cyclic":true}
 code=0 成功（data.sign_daily_reward 为本次奖励容量，单位字节）；code=44210 今日已签到
+签到累计：优先用服务端返回，没有则用本机记录累加（kkwp_data 里的 gain 字段）
 容量：总容量/已用/剩余 依次尝试 /1/clouddrive/capacity/info、/1/clouddrive/member，字段名不固定时按关键字扫描
 */
 const $ = new Env("夸克网盘签到");
@@ -55,6 +56,8 @@ class UserInfo {
         //默认属性
         this.index = ++$.userIdx;
         this.query = user.query || "";
+        this.user = user;
+        this.gain = Number(user.gain) || 0;
         this.userName = user.userName || `账号${this.index}`;
         this.ckStatus = true;
         //请求封装
@@ -114,37 +117,53 @@ class UserInfo {
         const d = await this.info();
         const cap = d.cap_sign;
         const dayText = `连续第${cap?.sign_progress ?? 0}天，累计${d?.cap_growth?.cur_total_sign_day ?? 0}天`;
+        const apiGain = signTotal(d);
         if (cap?.sign_daily) {
             const sp = await this.capacity().catch(() => null);
-            this.report(`今天已经签过啦（${dayText}）`, sp);
+            this.report(`今天已经签过啦（${dayText}）`, sp, apiGain || this.gain, !!apiGain);
             return;
         }
         const res = await this.userSign();
         if (res?.code == 0) {
-            const reward = mb(res?.data?.sign_daily_reward);
+            const reward = Number(res?.data?.sign_daily_reward) || 0;
             const after = await this.info().catch(() => null);
             const afterText = after ? `连续第${after?.cap_sign?.sign_progress ?? 0}天，累计${after?.cap_growth?.cur_total_sign_day ?? 0}天` : dayText;
+            // 服务端没给累计值时，用本机记录累加，先记后报
+            this.gain += reward;
+            this.saveGain();
             const sp = await this.capacity().catch(() => null);
-            this.report(`签到成功，本次 +${size(res?.data?.sign_daily_reward)}（${afterText}）`, sp);
+            const apiGain2 = signTotal(after);
+            this.report(`签到成功，本次 +${size(reward)}（${afterText}）`, sp, apiGain2 || this.gain, !!apiGain2);
             return;
         }
         if (res?.code == 44210 || `${res?.message || res?.msg || ""}`.indexOf("已签到") >= 0) {
             const sp = await this.capacity().catch(() => null);
-            this.report(`今天已经签过啦（${dayText}）`, sp);
+            this.report(`今天已经签过啦（${dayText}）`, sp, apiGain || this.gain, !!apiGain);
             return;
         }
         throw new Error(`签到失败（${res?.code ?? "-"} ${res?.message || res?.msg || "没有响应"}），打开一次 App 重新抓下参数`);
     }
-    // 统一输出：第一行结果，第二行容量
-    report(text, sp) {
+    // 本机记录签到累计容量，服务端不给累计值时用它兜底
+    saveGain() {
+        try {
+            this.user.gain = this.gain;
+            this.user.gainDate = new Date().toISOString().slice(0, 10);
+            $.setjson(userCookie, ckName);
+        } catch (e) {
+            debug(`累计容量保存失败：${e.message || e}`, "gain");
+        }
+    }
+    // 统一输出：结果 / 签到累计 / 网盘容量
+    report(text, sp, gain, fromAPI) {
         DoubleLog(`[${this.userName}] ${text}`);
+        if (gain) DoubleLog(`签到累计 +${size(gain)}${fromAPI ? "" : "（本机记录）"}`);
         if (sp) {
             const parts = [`总容量 ${size(sp.total)}`];
             if (sp.used) parts.push(`已用 ${size(sp.used)}`);
             if (sp.free) parts.push(`剩余 ${size(sp.free)}`);
-            DoubleLog(`空间：${parts.join("｜")}`);
+            DoubleLog(`网盘容量 ${parts.join("｜")}`);
         } else {
-            DoubleLog(`空间：这次没读到，签到不受影响`);
+            DoubleLog(`网盘容量 这次没读到，不影响签到`);
         }
     }
 }
@@ -155,6 +174,26 @@ class UserInfo {
 function mb(v) {
     const n = Number(v);
     return isNaN(n) ? 0 : Math.round(n / 1048576);
+}
+
+// 服务端给的签到累计容量（字段名不固定，命中返回 0 表示用本机记录）
+function signTotal(d) {
+    if (!d || typeof d !== "object") return 0;
+    const cands = [];
+    const walk = (obj, depth) => {
+        if (!obj || typeof obj !== "object" || depth > 3) return;
+        for (const k of Object.keys(obj)) {
+            const v = obj[k];
+            if (v && typeof v === "object") { walk(v, depth + 1); continue; }
+            const lk = k.toLowerCase();
+            if (/(sign|growth)/.test(lk) && /(capacity|size|space|reward)/.test(lk) && !/day|progress|target|daily/.test(lk)) {
+                const n = Number(v);
+                if (n >= 1048576) cands.push(n);
+            }
+        }
+    };
+    walk(d, 0);
+    return cands.length ? Math.max(...cands) : 0;
 }
 
 // 字节转可读容量
