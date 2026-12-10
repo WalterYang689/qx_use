@@ -7,7 +7,7 @@
 - `loon/` 插件（.lpx）
 - `scripts/` 插件用到的 JS
 - `icon/` 图标，命名 `缩写_appid.png`
-- `tools/` 图标维护脚本与配置
+- `tools/icon/` 图标维护脚本（`appstore_icon.py` 抓图、`update_all_icons.py` 批量更新、`sync_icon_json.py` 重建 json）与配置（`aliases.json`、`icon-names.json`）
 - `App-Icon.json` 图标库订阅，由工具生成
 
 ## 插件

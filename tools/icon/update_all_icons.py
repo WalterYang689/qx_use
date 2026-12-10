@@ -28,7 +28,7 @@ import time
 import appstore_icon as ai
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(os.path.dirname(HERE))
 ICON_DIR = os.path.join(ROOT, "icon")
 SYNC = os.path.join(HERE, "sync_icon_json.py")
 
