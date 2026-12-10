@@ -17,9 +17,10 @@
 抓参数：打开一次夸克网盘 App（进签到页）
 变量：kkwp_data 格式：[{"query":"kps=xxx&sign=xxx&vcode=xxx","ua":"Mozilla/5.0 ...","userName":"账号1"}]
 
-接口：https://drive-member.quark.cn/1/clouddrive/capacity/growth
+接口：https://drive-m.quark.cn/1/clouddrive/capacity/growth（旧域名 drive-member 同样兼容）
 状态：GET  /info  签到：POST /sign  body {"sign_cyclic":true}
 code=0 成功（data.sign_daily_reward 为本次奖励容量，单位字节）；code=44210 今日已签到
+容量：总容量/已用/剩余 依次尝试 /1/clouddrive/capacity/info、/1/clouddrive/member，字段名不固定时按关键字扫描
 */
 const $ = new Env("夸克网盘签到");
 //notify
@@ -57,7 +58,8 @@ class UserInfo {
         this.userName = user.userName || `账号${this.index}`;
         this.ckStatus = true;
         //请求封装
-        this.baseUrl = `https://drive-member.quark.cn/1/clouddrive/capacity/growth`;
+        this.host = user.host || "drive-m.quark.cn";
+        this.baseUrl = `https://${this.host}`;
         this.origin = `https://b.quark.cn`;
         this.headers = {
             'origin': this.origin,
@@ -82,21 +84,39 @@ class UserInfo {
     }
     //签到状态
     async info() {
-        const res = await this.fetch(`/info?__t=${Date.now()}&sign_cyclic=true&${this.query}`);
+        const res = await this.fetch(`/1/clouddrive/capacity/growth/info?__t=${Date.now()}&sign_cyclic=true&${this.query}`);
         if (res?.code != 0 || !res?.data?.cap_sign) throw new Error(res?.message || res?.msg || `状态查询失败，参数可能失效`);
         return res.data;
     }
     //签到
     async userSign() {
-        return await this.fetch({ url: `/sign?${this.query}`, type: "post", dataType: "json", body: { sign_cyclic: true } });
+        return await this.fetch({ url: `/1/clouddrive/capacity/growth/sign?${this.query}`, type: "post", dataType: "json", body: { sign_cyclic: true } });
     }
-    //签到 + 结果汇总
+    // 网盘容量：总容量 / 已用 / 剩余，字段名不固定时按关键字扫描
+    async capacity() {
+        let cap = { total: 0, used: 0, free: 0 };
+        const paths = ["/1/clouddrive/capacity/info", "/1/clouddrive/member"];
+        for (const path of paths) {
+            try {
+                const res = await this.fetch(`${path}?__t=${Date.now()}&fr=android&${this.query}`);
+                cap = mergeCap(cap, scanCap(res?.data));
+                if (cap.total && (cap.used || cap.free)) break;
+            } catch (e) {
+                debug(`${path} 容量读取失败：${e.message || e}`, "capacity");
+            }
+        }
+        if (!cap.total && (cap.used || cap.free)) cap.total = cap.used + cap.free;
+        if (!cap.free && cap.total && cap.used) cap.free = cap.total - cap.used;
+        return cap.total ? cap : null;
+    }
+    // 签到 + 结果汇总
     async sign() {
         const d = await this.info();
         const cap = d.cap_sign;
         const dayText = `连续第${cap?.sign_progress ?? 0}天，累计${d?.cap_growth?.cur_total_sign_day ?? 0}天`;
         if (cap?.sign_daily) {
-            DoubleLog(`[${this.userName}] 今天已经签过啦（${dayText}）`);
+            const sp = await this.capacity().catch(() => null);
+            this.report(`今天已经签过啦（${dayText}）`, sp);
             return;
         }
         const res = await this.userSign();
@@ -104,14 +124,28 @@ class UserInfo {
             const reward = mb(res?.data?.sign_daily_reward);
             const after = await this.info().catch(() => null);
             const afterText = after ? `连续第${after?.cap_sign?.sign_progress ?? 0}天，累计${after?.cap_growth?.cur_total_sign_day ?? 0}天` : dayText;
-            DoubleLog(`[${this.userName}] 签到成功，容量 +${reward}MB（${afterText}）`);
+            const sp = await this.capacity().catch(() => null);
+            this.report(`签到成功，本次 +${size(res?.data?.sign_daily_reward)}（${afterText}）`, sp);
             return;
         }
         if (res?.code == 44210 || `${res?.message || res?.msg || ""}`.indexOf("已签到") >= 0) {
-            DoubleLog(`[${this.userName}] 今天已经签过啦（${dayText}）`);
+            const sp = await this.capacity().catch(() => null);
+            this.report(`今天已经签过啦（${dayText}）`, sp);
             return;
         }
         throw new Error(`签到失败（${res?.code ?? "-"} ${res?.message || res?.msg || "没有响应"}），打开一次 App 重新抓下参数`);
+    }
+    // 统一输出：第一行结果，第二行容量
+    report(text, sp) {
+        DoubleLog(`[${this.userName}] ${text}`);
+        if (sp) {
+            const parts = [`总容量 ${size(sp.total)}`];
+            if (sp.used) parts.push(`已用 ${size(sp.used)}`);
+            if (sp.free) parts.push(`剩余 ${size(sp.free)}`);
+            DoubleLog(`空间：${parts.join("｜")}`);
+        } else {
+            DoubleLog(`空间：这次没读到，签到不受影响`);
+        }
     }
 }
 
@@ -123,11 +157,57 @@ function mb(v) {
     return isNaN(n) ? 0 : Math.round(n / 1048576);
 }
 
+// 字节转可读容量
+function size(v) {
+    const n = Number(v);
+    if (!n || isNaN(n)) return "0MB";
+    const tb = n / 1099511627776;
+    if (tb >= 1) return `${tb.toFixed(2)}TB`;
+    const gb = n / 1073741824;
+    if (gb >= 1) return `${gb.toFixed(2)}GB`;
+    const mbv = n / 1048576;
+    if (mbv >= 1) return `${mbv.toFixed(0)}MB`;
+    return `${Math.round(n / 1024)}KB`;
+}
+
+// 递归扫描返回体，按关键字认容量字段（夸克各接口字段名不统一）
+function scanCap(obj, out = { total: 0, used: 0, free: 0 }, depth = 0, inCap = false) {
+    if (!obj || typeof obj !== "object" || depth > 4) return out;
+    for (const key of Object.keys(obj)) {
+        const v = obj[key];
+        const k = key.toLowerCase();
+        const capKey = /(capacity|size|space|quota|storage)/.test(k);
+        if (v && typeof v === "object") {
+            scanCap(v, out, depth + 1, inCap || capKey);
+            continue;
+        }
+        const n = Number(v);
+        if (!v || isNaN(n) || n < 1048576) continue;
+        // 外层是 capacity/size 这类对象时，里面的 total/used/free 也认
+        if (!capKey && !(inCap && /^(total|used|use|free|remain|remaining|available|left)/.test(k))) continue;
+        if (/(sign|reward|daily)/.test(k)) continue;
+        if (/(total|quota|expand|sum)/.test(k)) out.total = out.total || n;
+        else if (/(free|remain|available|left|surplus)/.test(k)) out.free = out.free || n;
+        else if (/(use|usage)/.test(k)) out.used = out.used || n;
+    }
+    return out;
+}
+
+// 合并多次扫描结果
+function mergeCap(a, b) {
+    return {
+        total: a.total || b.total || 0,
+        used: a.used || b.used || 0,
+        free: a.free || b.free || 0
+    };
+}
+
 // 获取参数：从 growth 请求 URL 里剥掉 __t、sign_cyclic，只留鉴权参数
 async function getCookie() {
     if ($request && $request.method === 'OPTIONS') return;
     const header = ObjectKeys2LowerCase($request.headers) ?? {};
     const url = $request.url || "";
+    const host = (url.match(/^https?:\/\/([^\/?#]+)/) || [])[1] || "";
     const q = url.split("?")[1] || "";
     if (!q) throw new Error("这次请求里没带签到参数，换个签到页面再试一次");
 
@@ -140,6 +220,7 @@ async function getCookie() {
     const newData = {
         "query": clean,
         "ua": header["user-agent"] || "",
+        "host": host || old?.host || "drive-m.quark.cn",
         "userName": old?.userName || `账号${userCookie.length + 1}`
     };
     // 参数和 UA 都没变就不重复通知，免得每次打开 App 都弹一条

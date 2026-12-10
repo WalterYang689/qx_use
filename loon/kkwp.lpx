@@ -1,5 +1,5 @@
 #!name= 夸克网盘签到
-#!desc= 夸克网盘每日签到，自动签到领网盘容量，通知带本次奖励与连续天数
+#!desc= 夸克网盘每日签到，自动签到领网盘容量，通知带本次奖励、网盘总容量、已用与剩余和连续天数
 #!author= HiYoung
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png
@@ -11,7 +11,7 @@
 # 参考作者：許諾
 # 参考来源：https://github.com/Crack22/loon-plugins/blob/main/loon-quark/QuarkCheckin.plugin
 # 开关：获取CK 只抓签到参数，定时任务 控制每日签到
-# 参数从 drive-member.quark.cn 的 growth 请求里自动抓取，打开一次 App 进签到页即可
+# 参数从 drive-m.quark.cn（旧版 drive-member.quark.cn）的 growth 请求里自动抓取，打开一次 App 进签到页即可
 # 脚本按 Env.js 写法，参数存在 kkwp_data 变量里，支持多账号
 
 [Argument]
@@ -25,11 +25,11 @@ cron_time = input,"30 9 * * *",type=string,tag=签到时间,desc=五段 cron 表
 [Script]
 
 # 抓取签到参数：打开夸克网盘 → 签到页，看到"参数已拿到"即可把「获取CK」关掉
-request if ${url} ~= /^https:\/\/drive-member\.quark\.cn\/1\/clouddrive\/capacity\/growth/i then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js", {${cron_time}}) with enable=${cookie_enable}, tag="夸克网盘 Cookie", img_url="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png", timeout=20
+request if ${url} ~= /^https:\/\/drive-(m|member)\.quark\.cn\/1\/clouddrive\/capacity\/growth/i then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js", {${cron_time}}) with enable=${cookie_enable}, tag="夸克网盘 Cookie", img_url="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png", timeout=20
 
 # 每日自动签到：先查 info，今天没签再调 sign
 cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js", {${cron_time}}) with enable=${task_enable}, tag="夸克网盘签到", img_url="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png", timeout=60
 
 [Mitm]
 
-hostname = drive-member.quark.cn
+hostname = drive-m.quark.cn, drive-member.quark.cn
