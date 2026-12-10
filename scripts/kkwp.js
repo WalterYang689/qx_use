@@ -1,9 +1,10 @@
 /*
-夸克网盘签到 · v1.3.0
+夸克网盘签到 · v1.3.2
 作者：@WalterYang
 更新时间：2026-12-10
 
 更新内容
+v1.3.2  2026-12-11  出错通知文案改得更友好
 v1.3.0  2026-12-10  通知带本次奖励、签到累计容量、网盘容量（总/已用/剩余）；同账号参数轮换不再重复建号；兼容 drive-m 与 drive-member 域名
 更早版本  接管前记录，未保留
 
@@ -333,7 +334,7 @@ function cronDesc() {
         throw e;
     }
 })()
-    .catch((e) => { $.logErr(e), $.msg($.name, `⛔️ 运行出错`, e.message || e) })
+    .catch((e) => { $.logErr(e), $.msg($.name, `⛔️ 这次没跑通`, e.message || e) })
     .finally(async () => {
         $.done({ ok: 1 });
     });

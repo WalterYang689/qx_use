@@ -1,9 +1,10 @@
 /*
-灰太狼霸王餐 · v1.1.2
+灰太狼霸王餐 · v1.1.3
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.3  2026-12-11  抓 CK 的提示改成友好文案：已记下账号、自动签到说明、关开关提醒
 v1.1.2  2026-12-11  输出格式对齐仓库其他脚本：账号名只占首行，各维度独立一行，状态行带 ✅/✨
 v1.1.1  2026-12-11  账号信息一账号一段，账号名只在首行
 v1.1.0  2026-12-11  签到后输出 VIP 剩余天数与到期时间、余额、可提现、累计提现、累计收益
@@ -227,7 +228,7 @@ async function getCookie() {
     const header = ObjectKeys2LowerCase($request.headers) ?? {};
     const body = Decode($response?.body) ?? {};
 
-    if (!header["token"]) throw new Error("未获取token");
+    if (!header["token"]) throw new Error("这次没抓到登录信息，进「我的」页面再刷一次");
 
     const data = body?.data ?? {};
     const newData = {
@@ -240,7 +241,15 @@ async function getCookie() {
     index >= 0 ? userCookie[index] = newData : userCookie.push(newData);
 
     $.setjson(userCookie, ckName);
-    $.msg($.name, `token更新成功`, newData.userName);
+    $.msg(
+        $.name,
+        `✅ 已记下 ${newData.userName}`,
+        [
+            `之后按设定时间自动签到，不用再开 App`,
+            `这次是第 ${userCookie.length} 个账号`,
+            `确认能签到后，把「获取CK」关掉更省电`
+        ].join("\n")
+    );
 }
 
 
@@ -257,7 +266,7 @@ async function getCookie() {
         throw e;
     }
 })()
-    .catch((e) => { $.logErr(e), $.msg($.name, `⛔️ 运行出错`, e.message || e) })
+    .catch((e) => { $.logErr(e), $.msg($.name, `⛔️ 这次没跑通`, e.message || e) })
     .finally(async () => {
         $.done({ ok: 1 });
     });

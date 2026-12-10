@@ -1,9 +1,10 @@
 /*
-晓晓优选签到 · v1.0.6
+晓晓优选签到 · v1.0.7
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.0.7  2026-12-11  抓 CK 的提示改成友好文案：已记下账号、自动签到说明、关开关提醒
 v1.0.6  2026-12-11  任务严格串行执行，每次请求之间随机等待 2-5 秒
 v1.0.5  2026-12-11  任务严格串行执行，每次请求之间随机等待 5-8 秒
 v1.0.4  2026-12-11  任务逐个打日志（进度、每次成败、跳过原因），已完成的直接跳过不再请求
@@ -266,7 +267,15 @@ async function getCookie() {
         index > -1 ? userCookie[index] = newData : userCookie.push(newData);
 
         $.setjson(userCookie, ckName);
-        $.msg($.name, `🎉账号[${newData.userName}]更新token成功!`, `共 ${userCookie.length} 个账号，抓完可以关掉「获取CK」`);
+        $.msg(
+            $.name,
+            `✅ 已记下 ${newData.userName}`,
+            [
+                `之后按设定时间自动签到，不用再开 App`,
+                `这次是第 ${userCookie.length} 个账号`,
+                `确认能签到后，把「获取CK」关掉更省电`
+            ].join("\n")
+        );
     } catch (e) {
         throw e;
     }
@@ -285,7 +294,7 @@ async function getCookie() {
         throw e;
     }
 })()
-    .catch((e) => { $.logErr(e), $.msg($.name, `⛔️ 运行出错`, e.message || e) })
+    .catch((e) => { $.logErr(e), $.msg($.name, `⛔️ 这次没跑通`, e.message || e) })
     .finally(async () => {
         $.done({ ok: 1 });
     });
