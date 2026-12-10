@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# 作者：@WalterYang · https://github.com/WalterYang689/stash
 """一键更新 icon/ 目录里全部图标的 App Store 官方源图。
 
 逻辑：

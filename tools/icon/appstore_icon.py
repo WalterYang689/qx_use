@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# 作者：@WalterYang · https://github.com/WalterYang689/stash
 """App Store 图标批量下载器（默认输出 iOS 圆角图标，512×512）
 
 命名规则：<英文缩写/拼音首字母>_<appId>.png

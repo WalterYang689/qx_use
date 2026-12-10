@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# 作者：@WalterYang · https://github.com/WalterYang689/stash
 """扫描 icon/ 目录，生成 Loon 图标库格式的 App-Icon.json。
 
 输出格式（对齐 sooyaaabo/IconLibrary 的 App-Icon.json）：
     {
-      "name": "stash App图标库",
-      "description": "WalterYang689 · 147 个图标 · 2026-12-05 23:00",
+      "name": "WalterYang 图标库",
+      "description": "@WalterYang · 147 个图标 · 2026-12-10 23:00",
       "icons": [ {"name": "微博", "url": "https://raw.githubusercontent.com/.../icon/wb_350962117.png"} ]
     }
 
