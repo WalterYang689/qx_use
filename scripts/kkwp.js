@@ -90,7 +90,7 @@ class UserInfo {
         const cap = d.cap_sign;
         const dayText = `连续第${cap?.sign_progress ?? 0}天，累计${d?.cap_growth?.cur_total_sign_day ?? 0}天`;
         if (cap?.sign_daily) {
-            DoubleLog(`[${this.userName}] 今日已签到，${dayText}`);
+            DoubleLog(`[${this.userName}] 今天已经签过啦（${dayText}）`);
             return;
         }
         const res = await this.userSign();
@@ -98,14 +98,14 @@ class UserInfo {
             const reward = mb(res?.data?.sign_daily_reward);
             const after = await this.info().catch(() => null);
             const afterText = after ? `连续第${after?.cap_sign?.sign_progress ?? 0}天，累计${after?.cap_growth?.cur_total_sign_day ?? 0}天` : dayText;
-            DoubleLog(`[${this.userName}] 签到成功 +${reward}MB，${afterText}`);
+            DoubleLog(`[${this.userName}] 签到成功，容量 +${reward}MB（${afterText}）`);
             return;
         }
         if (res?.code == 44210 || `${res?.message || res?.msg || ""}`.indexOf("已签到") >= 0) {
-            DoubleLog(`[${this.userName}] 今日已签到，${dayText}`);
+            DoubleLog(`[${this.userName}] 今天已经签过啦（${dayText}）`);
             return;
         }
-        throw new Error(`签到失败（${res?.code ?? "-"} ${res?.message || res?.msg || "无响应"}），打开一次 App 刷新参数`);
+        throw new Error(`签到失败（${res?.code ?? "-"} ${res?.message || res?.msg || "没有响应"}），打开一次 App 重新抓下参数`);
     }
 }
 
@@ -123,12 +123,12 @@ async function getCookie() {
     const header = ObjectKeys2LowerCase($request.headers) ?? {};
     const url = $request.url || "";
     const q = url.split("?")[1] || "";
-    if (!q) throw new Error("未获取到签到参数");
+    if (!q) throw new Error("这次请求里没带签到参数，换个签到页面再试一次");
 
     const clean = q.split("&").filter(e => {
         return e && e.indexOf("__t=") !== 0 && e.indexOf("sign_cyclic=") !== 0;
     }).join("&");
-    if (!clean) throw new Error("未获取到签到参数");
+    if (!clean) throw new Error("这次请求里没带签到参数，换个签到页面再试一次");
 
     const old = userCookie.find(e => e.query === clean);
     const newData = {
@@ -136,12 +136,37 @@ async function getCookie() {
         "ua": header["user-agent"] || "",
         "userName": old?.userName || `账号${userCookie.length + 1}`
     };
+    // 参数和 UA 都没变就不重复通知，免得每次打开 App 都弹一条
+    const same = old && old.ua === newData.ua;
 
     if (old) old.ua = newData.ua;
     else userCookie.push(newData);
 
     $.setjson(userCookie, ckName);
-    $.msg($.name, `参数更新成功`, newData.userName);
+    if (same) {
+        $.log(`[${newData.userName}] 签到参数未变化，已跳过重复通知`);
+        return;
+    }
+    $.msg(
+        `夸克网盘签到`,
+        `✅ ${newData.userName} 参数已拿到`,
+        [
+            `之后${cronDesc()}自动签到，不用再手动开 App`,
+            `这次是第 ${userCookie.length} 个账号`,
+            `确认能签到后，把「获取CK」开关关掉更省流量`
+        ].join("\n")
+    );
+}
+
+// 把 cron 翻成人话：30 9 * * * → 每天 09:30
+function cronDesc() {
+    let c = "";
+    try { c = String(($argument && $argument.cron_time) || "").trim(); } catch (e) { c = ""; }
+    const p = c.split(/\s+/);
+    if (p.length === 5 && p[2] === "*" && p[3] === "*" && p[4] === "*" && /^\d+$/.test(p[0]) && /^\d+$/.test(p[1])) {
+        return `每天 ${p[1].padStart(2, "0")}:${p[0].padStart(2, "0")}`;
+    }
+    return c ? `按设定时间（${c}）` : "每天 09:30";
 }
 
 
@@ -165,7 +190,7 @@ async function getCookie() {
 
 /** ---------------------------------固定不动区域----------------------------------------- */async function sendMsg(a, e) { a && ($.isNode() ? await notify.sendNotify($.name, a) : $.msg($.name, $.title || "", a, e)) }
 function DoubleLog(o) { o && ($.log(`${o}`), $.notifyMsg.push(`${o}`)) };
-async function checkEnv() { try { if (!userCookie?.length) throw new Error("未获取参数，打开一次夸克网盘 App"); $.log(`\n[信息] 检测到 ${userCookie?.length ?? 0} 个账号\n`), $.userList.push(...userCookie.map((o => new UserInfo(o))).filter(Boolean)) } catch (o) { throw o } }
+async function checkEnv() { try { if (!userCookie?.length) throw new Error("还没拿到签到参数，先打开一次夸克网盘 App 进签到页"); $.log(`\n[信息] 检测到 ${userCookie?.length ?? 0} 个账号\n`), $.userList.push(...userCookie.map((o => new UserInfo(o))).filter(Boolean)) } catch (o) { throw o } }
 function debug(g, e = "debug") { "true" === $.is_debug && ($.log(`\n-----------${e}------------\n`), $.log("string" == typeof g ? g : $.toStr(g) || `debug error => t=${g}`), $.log(`\n-----------${e}------------\n`)) }
 //From xream's ObjectKeys2LowerCase
 function ObjectKeys2LowerCase(obj) { return !obj ? {} : Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.toLowerCase(), v])) };
