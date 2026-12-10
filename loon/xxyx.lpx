@@ -1,17 +1,18 @@
 #!name= 晓晓优选
-#!desc= 晓晓优选每日签到
+#!desc= 晓晓优选每日签到，含能量宝箱
 #!author= @WalterYang @Sliverkiss
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xxyx_1623308434.png
 #!loon_version= 3.5.1(983)
-#!date= 2026-12-10
-#!version= 1.0.1
+#!date= 2026-12-11
+#!version= 1.1.0
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 # 参考来源：https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 #
 # 更新说明
+# 1.1.0  2026-12-11  签到改用 v2 接口，新增能量宝箱开箱结果通知；脚本改为本仓库维护
 # 1.0.1  2026-12-10  精简插件描述
 # 1.0.0  2026-12-10  统一头部写法，脚本仍指向原作者 gist
 
@@ -26,10 +27,10 @@ cron_time = input,"10 9 * * *",tag=签到时间,desc=五段 cron 表达式，默
 [Script]
 
 # 抓取 token：打开 App →「我的」页面，看到"更新token成功"即可把「获取CK」关掉
-response if ${url} ~= /^https:\/\/xxyx-client-api\.xiaoxiaoyouxuan\.com\/my/ then script("https://gist.githubusercontent.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521/raw/xxyx.js") with enable=${cookie_enable}, tag="晓晓优选Cookie", timeout=30, requires_body=true
+response if ${url} ~= /^https:\/\/xxyx-client-api\.xiaoxiaoyouxuan\.com\/my/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/xxyx.js") with enable=${cookie_enable}, tag="晓晓优选Cookie", timeout=30, requires_body=true
 
 # 每日自动签到 + 做完任务列表
-cron ${cron_time} then script("https://gist.githubusercontent.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521/raw/xxyx.js") with enable=${task_enable}, tag="晓晓优选签到", timeout=300
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/xxyx.js") with enable=${task_enable}, tag="晓晓优选签到", timeout=300
 
 [MITM]
 
