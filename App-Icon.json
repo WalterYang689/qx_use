@@ -1,10 +1,14 @@
 {
     "name": "HiYoung图标库",
-    "description": "作者：WalterYang689｜更新时间：2026-12-10 22:39",
+    "description": "作者：WalterYang689｜更新时间：2026-12-10 22:48",
     "icons": [
         {
             "name": "58同城",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/5tc_480079300.png"
+        },
+        {
+            "name": "AcFun",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/acfun_894974941.png"
         },
         {
             "name": "阿里巴巴",
@@ -51,20 +55,16 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/bzp_887314963.png"
         },
         {
+            "name": "当当",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dang_445573854.png"
+        },
+        {
             "name": "豆包",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/db_6459478672.png"
         },
         {
             "name": "懂车帝",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dcd_1232131998.png"
-        },
-        {
-            "name": "滴滴",
-            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dd_554499054.png"
-        },
-        {
-            "name": "钉钉",
-            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dd_930368978.png"
         },
         {
             "name": "蛋蛋不语",
@@ -75,16 +75,28 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/deepse_6737597349.png"
         },
         {
+            "name": "滴滴",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/didi_554499054.png"
+        },
+        {
+            "name": "钉钉",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ding_930368978.png"
+        },
+        {
+            "name": "DJI Mimo",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dji_1431720653.png"
+        },
+        {
             "name": "多邻国",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dlgdyy_570060128.png"
         },
         {
-            "name": "DJI Mimo",
-            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dm_1431720653.png"
+            "name": "多点",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dmall_1002314698.png"
         },
         {
             "name": "大麦",
-            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dm_513829338.png"
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dmg_513829338.png"
         },
         {
             "name": "多闪",
@@ -101,6 +113,10 @@
         {
             "name": "抖音",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dy_1142110895.png"
+        },
+        {
+            "name": "抖音火山版",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dyhsb_1086047750.png"
         },
         {
             "name": "抖音极速版",
@@ -171,6 +187,10 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hm_1063183999.png"
         },
         {
+            "name": "和平精英",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hpjy_1321803705.png"
+        },
+        {
             "name": "灰太狼霸王餐",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hshtl_1597723177.png"
         },
@@ -181,6 +201,10 @@
         {
             "name": "京东",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/jd_414245413.png"
+        },
+        {
+            "name": "京东到家",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/jddj_954995415.png"
         },
         {
             "name": "京东金融",
@@ -227,12 +251,32 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ksjsb_1472502819.png"
         },
         {
+            "name": "乐视视频",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/lssp_385285922.png"
+        },
+        {
+            "name": "埋堆堆",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mdd_1314769817.png"
+        },
+        {
+            "name": "蘑菇街",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mgj_452176796.png"
+        },
+        {
+            "name": "咪咕视频",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mgsp_787130974.png"
+        },
+        {
             "name": "芒果TV",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mgt_629774477.png"
         },
         {
             "name": "米家",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mj_957323480.png"
+        },
+        {
+            "name": "墨迹天气",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mjtq_434209233.png"
         },
         {
             "name": "美团",
@@ -265,6 +309,10 @@
         {
             "name": "拼多多",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/pdd_1044283059.png"
+        },
+        {
+            "name": "PP视频",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/psp_438426078.png"
         },
         {
             "name": "QQ浏览器",
@@ -303,12 +351,20 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/sgsrf_917670924.png"
         },
         {
+            "name": "搜狐视频",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/shsp_458587755.png"
+        },
+        {
             "name": "山姆会员商店",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/smhysd_818237113.png"
         },
         {
             "name": "扫描全能王",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/smqnw_388627783.png"
+        },
+        {
+            "name": "苏宁易购",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/snyg_424598114.png"
         },
         {
             "name": "淘宝",
@@ -327,12 +383,24 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tl1_564818797.png"
         },
         {
+            "name": "天猫",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tm_518966501.png"
+        },
+        {
+            "name": "淘特",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tt_1340376323.png"
+        },
+        {
             "name": "腾讯会议",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/txhy_1484048379.png"
         },
         {
             "name": "腾讯视频",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/txsp_458318329.png"
+        },
+        {
+            "name": "腾讯微视",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/txws_691828408.png"
         },
         {
             "name": "腾讯新闻",
@@ -379,12 +447,24 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wsgw_1438998315.png"
         },
         {
+            "name": "WiFi万能钥匙",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wwnys_1544429501.png"
+        },
+        {
             "name": "微信",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wx_414478124.png"
         },
         {
+            "name": "网易严选",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wyyx_1065178761.png"
+        },
+        {
             "name": "网易云音乐",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wyyyy_590338362.png"
+        },
+        {
+            "name": "王者荣耀",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wzry_989673964.png"
         },
         {
             "name": "携程旅行",
@@ -405,6 +485,10 @@
         {
             "name": "迅雷",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xl_1503466530.png"
+        },
+        {
+            "name": "新浪新闻",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xlxw_299853944.png"
         },
         {
             "name": "喜马拉雅",
@@ -439,8 +523,16 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/yksp_336141475.png"
         },
         {
+            "name": "亚马逊购物",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ymxgw_342576766.png"
+        },
+        {
             "name": "云闪付",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ysf_600273928.png"
+        },
+        {
+            "name": "央视频",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ysp_1479814602.png"
         },
         {
             "name": "椰子相机",
