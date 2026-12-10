@@ -2,7 +2,7 @@
 #!desc= 鸿食灰太狼每日签到
 #!author= HiYoung
 #!homepage= https://github.com/WalterYang689/
-#!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/hshtl_1597723177.png
+#!icon= https://raw.githubusercontent.com/WalterYang689/qx_tools/main/icon/hshtl_1597723177.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-10
 #!version= 1.0.1
@@ -25,10 +25,10 @@ cron_time = input,"40 9 * * *",tag=签到时间,desc=五段 cron 表达式，默
 [Script]
 
 # 抓取 token：打开 App →「我的」页面，看到"更新token成功"即可把「获取CK」关掉
-response if ${url} ~= /^https:\/\/app\.szhsbwc\.top\/admin\.php\/api\/User\/index/ then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/hshtl.js") with enable=${cookie_enable}, tag="灰太狼Cookie", timeout=20, requires_body=true
+response if ${url} ~= /^https:\/\/app\.szhsbwc\.top\/admin\.php\/api\/User\/index/ then script("https://raw.githubusercontent.com/WalterYang689/qx_tools/main/scripts/hshtl.js") with enable=${cookie_enable}, tag="灰太狼Cookie", timeout=20, requires_body=true
 
 # 每日自动签到：先查 sign_log，今天没签再调 user_sign
-cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/hshtl.js") with enable=${task_enable}, tag="灰太狼签到", timeout=60
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_tools/main/scripts/hshtl.js") with enable=${task_enable}, tag="灰太狼签到", timeout=60
 
 [MITM]
 
