@@ -12,7 +12,7 @@ v1.0.2  2026-12-11  通知改为可提现积分、累计返现、累计单量、
 v1.0.1  2026-12-11  接管脚本；签到改用 v2 接口，新增能量宝箱开箱通知与账户积分、返现汇总
 v1.0.0  2026-12-11  接管脚本；签到改用 v2 接口，新增能量宝箱（boxObtained / isBoxDay / box）开箱结果通知
 
-备注：参数存 xxyx_data，打开 App 进「我的」页面自动抓取
+使用说明：打开 App 进「我的」页面，参数自动存 xxyx_data；改完可关「获取CK」
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 */
 const $ = new Env("晓晓优选签到");
