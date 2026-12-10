@@ -46,8 +46,8 @@ NAMES_JSON = os.path.join(HERE, "icon-names.json")
 REPO = "WalterYang689/stash"
 BRANCH = "main"
 DEFAULT_BASE_URL = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/icon/"
-LIB_NAME = "HiYoung 图标库"
-AUTHOR = "WalterYang689"
+LIB_NAME = "WalterYang 图标库"
+AUTHOR = "@WalterYang"
 
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 UA = (
