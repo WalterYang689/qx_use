@@ -4,12 +4,12 @@
 更新时间：2026-12-10
 
 更新内容
-v1.3.3  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，报错与标题表述同步优化
+v1.3.3  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，术语统一为「凭证」，报错与标题表述同步优化
 v1.3.2  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
 v1.3.0  2026-12-10  通知带本次奖励、签到累计容量、网盘容量（总/已用/剩余）；同账号参数轮换不再重复建号；兼容 drive-m 与 drive-member 域名
 更早版本  接管前记录，未保留
 
-使用说明：打开 App 进「签到」页，参数自动存 kkwp_data；改完可关「获取CK」
+使用说明：打开 App 进「签到」页，凭证自动存 kkwp_data，随后可关闭「获取CK」
 参考：@許諾 https://github.com/Crack22/loon-plugins/tree/main/loon-quark
 */
 const $ = new Env("夸克网盘签到");
@@ -66,7 +66,7 @@ class UserInfo {
                 const res = await Request({ ...o, headers: o.headers || this.headers, url: o.url, dataType: "json" });
                 debug(res, o?.url?.split("?")[0].split('/').pop());
                 if (!res || typeof res !== 'object') throw new Error(`接口没有返回内容，稍后再试`);
-                if (res?.code == 401) throw new Error(res?.message || res?.msg || `登录状态已失效，重新抓一次参数`);
+                if (res?.code == 401) throw new Error(res?.message || res?.msg || `登录状态已失效，重新抓一次凭证`);
                 return res;
             } catch (e) {
                 this.ckStatus = false;
@@ -77,7 +77,7 @@ class UserInfo {
     //签到状态
     async info() {
         const res = await this.fetch(`/1/clouddrive/capacity/growth/info?__t=${Date.now()}&sign_cyclic=true&${this.query}`);
-        if (res?.code != 0 || !res?.data?.cap_sign) throw new Error(res?.message || res?.msg || `签到状态没查到，可能参数已失效，重新抓一次`);
+        if (res?.code != 0 || !res?.data?.cap_sign) throw new Error(res?.message || res?.msg || `签到状态没查到，可能凭证已失效，重新抓一次`);
         return res.data;
     }
     //签到
@@ -130,7 +130,7 @@ class UserInfo {
             this.report(`今天已经签过啦（${dayText}）`, sp, apiGain || this.gain, !!apiGain);
             return;
         }
-        throw new Error(`签到没成功（${res?.code ?? "-"} ${res?.message || res?.msg || "没有返回内容"}），打开一次 App 重新抓参数`);
+        throw new Error(`签到没成功（${res?.code ?? "-"} ${res?.message || res?.msg || "没有返回内容"}），打开一次 App 重新抓凭证`);
     }
     // 本机记录签到累计容量，服务端不给累计值时用它兜底
     saveGain() {
@@ -265,12 +265,12 @@ async function getCookie() {
     const url = $request.url || "";
     const host = (url.match(/^https?:\/\/([^\/?#]+)/) || [])[1] || "";
     const q = url.split("?")[1] || "";
-    if (!q) throw new Error("这次请求里没带签到参数，换个签到页面再试一次");
+    if (!q) throw new Error("这次请求里没带凭证，换个签到页面再试一次");
 
     const clean = q.split("&").filter(e => {
         return e && e.indexOf("__t=") !== 0 && e.indexOf("sign_cyclic=") !== 0;
     }).join("&");
-    if (!clean) throw new Error("这次请求里没带签到参数，换个签到页面再试一次");
+    if (!clean) throw new Error("这次请求里没带凭证，换个签到页面再试一次");
 
     const kps = kpsOf(clean);
     // 按完整参数 → kps → 单账号兜底 的顺序认人，避免参数轮换后被记成新账号
@@ -297,7 +297,7 @@ async function getCookie() {
 
     $.setjson(userCookie, ckName);
     if (same) {
-        $.log(`[${newData.userName}] 签到参数未变化，已跳过重复通知`);
+        $.log(`[${newData.userName}] 凭证未变化，跳过重复通知`);
         return;
     }
     const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", `${cronDesc()}自动签到`, "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");

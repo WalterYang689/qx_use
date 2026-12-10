@@ -4,7 +4,7 @@
 更新时间：2026-12-11
 
 更新内容
-v1.0.8  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，报错与标题表述同步优化
+v1.0.8  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，术语统一为「凭证」，报错与标题表述同步优化
 v1.0.7  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
 v1.0.6  2026-12-11  任务严格串行执行，每次请求之间随机等待 2-5 秒
 v1.0.5  2026-12-11  任务严格串行执行，每次请求之间随机等待 5-8 秒
@@ -14,7 +14,7 @@ v1.0.2  2026-12-11  通知改为可提现积分、累计返现、累计单量、
 v1.0.1  2026-12-11  接管脚本；签到改用 v2 接口，新增能量宝箱开箱通知与账户积分、返现汇总
 v1.0.0  2026-12-11  接管脚本；签到改用 v2 接口，新增能量宝箱（boxObtained / isBoxDay / box）开箱结果通知
 
-使用说明：打开 App 进「我的」页面，参数自动存 xxyx_data；改完可关「获取CK」
+使用说明：打开 App 进「我的」页面，凭证自动存 xxyx_data，随后可关闭「获取CK」
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 */
 const $ = new Env("晓晓优选签到");
@@ -254,9 +254,9 @@ async function getCookie() {
         const header = ObjectKeys2LowerCase($request.headers) ?? {};
         const body = $.toObj($response.body) ?? {};
 
-        if (!body?.data?.mobile) throw new Error("不在「我的」页面，这次没拿到账号信息");
+        if (!body?.data?.mobile) throw new Error("不在「我的」页面，这次没拿到凭证");
 
-        if (!header["xx-token"]) throw new Error("没拿到 xx-token，确认 MITM 已开启");
+        if (!header["xx-token"]) throw new Error("没拿到凭证，确认 MITM 已开启");
 
         const newData = {
             "userId": body?.data?.identityId,
