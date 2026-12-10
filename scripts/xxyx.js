@@ -1,8 +1,8 @@
 /*
-晓晓优选签到 · v1.0.4
+晓晓优选签到 · v1.0.5
 作者：@WalterYang
 更新时间：2026-12-11
-更新内容：任务逐个打日志（进度、每次成败、跳过原因），已完成的直接跳过不再请求
+更新内容：任务严格串行执行，每次请求之间随机等待 5-8 秒
 备注：参数存 xxyx_data，打开 App 进「我的」页面自动抓取
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 */
@@ -131,6 +131,12 @@ class UserInfo {
         const taskLines = [];
         let tasks = await this.getTaskList();
         let autoTotal = 0, autoDone = 0;
+        //串行执行：所有待执行次数先算出来，用来判断最后一次不用再等
+        let callsLeft = tasks.reduce((n, t) => {
+            if (![2, 3].includes(Number(t.taskType)) || t.isCompleted == 1) return n;
+            const left = Number(t.dailyCount || 0) - Number(t.completedTimes || 0);
+            return n + (left > 0 ? left : 0);
+        }, 0);
         $.log(`\n[任务] 共 ${tasks.length} 个任务`);
         for (const task of tasks) {
             const type = Number(task.taskType);
@@ -159,8 +165,13 @@ class UserInfo {
             for (let i = 0; i < remain; i++) {
                 const success = await this.completeTask(task.taskId);
                 if (success) ok++;
+                callsLeft--;
                 $.log(`[任务] ${name} 第 ${i + 1}/${remain} 次：${success ? "成功" : "失败"}`);
-                await $.wait(600);
+                if (callsLeft > 0) {
+                    const gap = 5000 + Math.floor(Math.random() * 3001);
+                    $.log(`[任务] 串行等待 ${(gap / 1000).toFixed(1)} 秒`);
+                    await $.wait(gap);
+                }
             }
             taskLines.push(`${name} ${done + ok}/${total}`);
         }
