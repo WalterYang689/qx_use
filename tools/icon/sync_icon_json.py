@@ -4,7 +4,7 @@
 
 输出格式（对齐 sooyaaabo/IconLibrary 的 App-Icon.json）：
     {
-      "name": "my-collection App图标库",
+      "name": "stash App图标库",
       "description": "作者：WalterYang689｜更新时间：2026-12-05 23:00",
       "icons": [ {"name": "微博", "url": "https://raw.githubusercontent.com/.../icon/wb_350962117.png"} ]
     }
@@ -43,7 +43,7 @@ ICON_DIR = os.path.join(ROOT, "icon")
 OUT_JSON = os.path.join(ROOT, "App-Icon.json")
 NAMES_JSON = os.path.join(HERE, "icon-names.json")
 
-REPO = "WalterYang689/my-collection"
+REPO = "WalterYang689/stash"
 BRANCH = "main"
 DEFAULT_BASE_URL = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/icon/"
 LIB_NAME = "HiYoung图标库"
@@ -115,7 +115,7 @@ def parse_args():
     ap.add_argument("--icon-dir", default=ICON_DIR, help="图标目录，默认 ./icon")
     ap.add_argument("--out", default=OUT_JSON, help="输出 JSON 路径，默认 ./App-Icon.json")
     ap.add_argument("--names", default=NAMES_JSON, help="appId->中文名 缓存路径，默认 ./icon-names.json")
-    ap.add_argument("--repo", default=REPO, help="GitHub 仓库 owner/repo，默认 WalterYang689/my-collection")
+    ap.add_argument("--repo", default=REPO, help="GitHub 仓库 owner/repo，默认 WalterYang689/stash")
     ap.add_argument("--branch", default=BRANCH, help="raw URL 分支，默认 main")
     ap.add_argument("--base-url", default="", help="完全自定义图标 URL 前缀，传入后忽略 --repo/--branch")
     ap.add_argument("--refresh", action="store_true", help="忽略缓存重新查询 App Store 名称")
