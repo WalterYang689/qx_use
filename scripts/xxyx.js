@@ -1,8 +1,8 @@
 /*
-晓晓优选签到 · v1.0.0
+晓晓优选签到 · v1.0.1
 作者：@WalterYang
 更新时间：2026-12-11
-更新内容：接管脚本；签到改用 v2 接口，新增能量宝箱（boxObtained / isBoxDay / box）开箱结果通知
+更新内容：接管脚本；签到改用 v2 接口，新增能量宝箱开箱通知与账户积分、返现汇总
 备注：参数存 xxyx_data，打开 App 进「我的」页面自动抓取
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 */
@@ -148,8 +148,19 @@ class UserInfo {
         const nick = userInfo?.nick?.trim() || this.userName;
         tasks = await this.getTaskList();
         const taskDesc = taskLines.length ? `，任务：${taskLines.join("、")}` : "";
-        DoubleLog(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${signLine}\n${boxLine}${taskDesc}`);
+        DoubleLog(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${this.accountLine(userInfo)}${signLine}\n${boxLine}${taskDesc}`);
         if (!this.ckStatus) throw new Error(`token 已失效，重新抓一次`);
+    }
+    //积分与返现（/my 里的字段）
+    accountLine(userInfo) {
+        const parts = [];
+        const score = userInfo?.availableScore;
+        const cash = userInfo?.totalCashBackAmount;
+        const rebate = userInfo?.totalRebateAmount;
+        if (score !== undefined && score !== null && score !== "") parts.push(`积分 ${score}`);
+        if (Number(cash) > 0) parts.push(`累计返现 ${cash} 元`);
+        if (Number(rebate) > 0) parts.push(`累计红包 ${rebate} 元`);
+        return parts.length ? `账户：${parts.join(" ｜ ")}\n` : "";
     }
     //能量宝箱：满签第 7 天，开箱结果由签到接口的 box 字段返回
     dealBox(sign, panel, today) {
