@@ -1,18 +1,8 @@
 /*
-------------------------------------------
-@Author: HiYoung
-@Date: 2026.12.10
-@Description: 灰太狼霸王餐（鸿食灰太狼）
-------------------------------------------
-@Description:
-鸿食灰太狼 每日签到，签到完带会员到期、余额、累计收益
-
-脚本兼容：Loon（其它环境未测）
-抓 token：打开 App → 我的
-变量：hshtl_data 格式：[{"userId":301873,"token":"xxx","userName":"188****0646"}]
-
-接口：https://app.szhsbwc.top/admin.php/api
-该站点请求体与响应体均为 base64(JSON)，脚本内自行编解码
+灰太狼霸王餐 · v1.0.0
+更新时间：2026-12-10
+更新内容：每日签到，通知带会员到期、余额、可提现与累计收益；请求与响应均为 base64(JSON)
+备注：token 存 hshtl_data，打开 App 进「我的」自动抓取
 */
 const $ = new Env("灰太狼霸王餐");
 //notify

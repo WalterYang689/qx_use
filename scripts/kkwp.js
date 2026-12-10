@@ -3,7 +3,7 @@
 更新时间：2026-12-10
 更新内容：通知带本次奖励、签到累计容量、网盘容量（总/已用/剩余）；同账号参数轮换不再重复建号；兼容 drive-m 与 drive-member 域名
 备注：参数存 kkwp_data，打开 App 签到页自动抓取
-参考：許諾 https://github.com/Crack22/loon-plugins/blob/main/loon-quark/QuarkCheckin.plugin
+参考：@許諾 https://github.com/Crack22/loon-plugins/tree/main/loon-quark
 */
 const $ = new Env("夸克网盘签到");
 //notify

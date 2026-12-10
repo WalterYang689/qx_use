@@ -1,14 +1,18 @@
 #!name= 晓晓优选
 #!desc= 晓晓优选每日签到，自动领能量
-#!author= HiYoung
+#!author= HiYoung @Sliverkiss
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/xxyx_1623308434.png
 #!loon_version= 3.5.1(983)
+#!date= 2026-12-10
+#!version= 1.0.0
 #!tag= 薅羊毛,签到
 
-# 自用签到插件，token 仅存本机，无 token 无法使用，不建议对外分发
-# 开关：获取CK 只抓 token，定时任务 控制每日签到
-# 脚本来自原作者 Sliverkiss（gist），拉不动时把下方地址换成镜像
+# 自用插件，凭证仅存本机，不建议对外分发
+# 参考来源：https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
+#
+# 更新说明
+# 1.0.0  2026-12-10  统一头部写法，脚本仍指向原作者 gist
 
 [Argument]
 

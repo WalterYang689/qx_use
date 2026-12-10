@@ -1,15 +1,18 @@
 #!name= 网上国网签到
 #!desc= 每天定时登录网上国网并签到，不需要抓包。第一次用先在参数里填手机号和密码；登录提示新设备验证时，把收到的验证码填进「短信验证码」再手动跑一次。签到时间可自行修改。
-#!author= 脑瓜, stevenjoezhang, MaYIHEI
-#!homepage= https://github.com/MaYIHEI/paperclip/tree/main/app/sgcc
+#!author= HiYoung @脑瓜 @stevenjoezhang @MaYIHEI
+#!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/sgcc.png
 #!loon_version= 3.5.1(983)
+#!date= 2026-12-10
+#!version= 1.0.0
 #!tag= 薅羊毛,签到
 
-# 自用签到插件，账号密码只存本机
-# 来源：https://github.com/MaYIHEI/paperclip/blob/main/loon/paperclip-checkin/paperclip-checkin.lpx
-# 脚本：https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/sgcc/sgcc.js
-# 开关：定时签到 控制每日任务，签到时间 可本地自定义
+# 自用插件，凭证仅存本机，不建议对外分发
+# 参考来源：https://github.com/MaYIHEI/paperclip/tree/main/app/sgcc
+#
+# 更新说明
+# 1.0.0  2026-12-10  统一头部写法，脚本仍指向原作者地址
 
 [Argument]
 

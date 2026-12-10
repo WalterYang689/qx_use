@@ -4,12 +4,14 @@
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/hshtl_1597723177.png
 #!loon_version= 3.5.1(983)
+#!date= 2026-12-10
+#!version= 1.0.0
 #!tag= 薅羊毛,签到
 
-# 自用签到插件，token 仅存本机，无 token 无法使用，不建议对外分发
-# 开关：获取CK 只抓 token，定时任务 控制每日签到
-# 该站点无现成脚本，接口按 HAR 逆向，请求体与响应体均为 base64(JSON)
-# 脚本按 Env.js 写法，token 存在 hshtl_data 变量里，支持多账号
+# 自用插件，凭证仅存本机，不建议对外分发
+#
+# 更新说明
+# 1.0.0  2026-12-10  接口按 HAR 逆向，签到 + 会员/余额通知
 
 [Argument]
 
