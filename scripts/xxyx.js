@@ -1,9 +1,10 @@
 /*
-晓晓优选签到 · v1.0.8
+晓晓优选签到 · v1.0.9
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.0.9  2026-12-11  抓 CK 提示改为书面表述：凭证已保存 / 可关闭「获取CK」
 v1.0.8  2026-12-11  抓 CK 提示压成一行，去掉多余解释
 v1.0.7  2026-12-11  抓 CK 的提示改成友好文案：已记下账号、自动签到说明、关开关提醒
 v1.0.6  2026-12-11  任务严格串行执行，每次请求之间随机等待 2-5 秒
@@ -268,8 +269,8 @@ async function getCookie() {
         index > -1 ? userCookie[index] = newData : userCookie.push(newData);
 
         $.setjson(userCookie, ckName);
-        const tip = userCookie.length > 1 ? `共 ${userCookie.length} 个账号，抓完可关「获取CK」` : `抓完可关「获取CK」`;
-        $.msg($.name, `✅ 已记下 ${newData.userName}`, tip);
+        const tip = userCookie.length > 1 ? `账号 ${newData.userName} ｜ 共 ${userCookie.length} 个账号 ｜ 可关闭「获取CK」` : `账号 ${newData.userName} ｜ 可关闭「获取CK」`;
+        $.msg($.name, `✅ 凭证已保存`, tip);
     } catch (e) {
         throw e;
     }

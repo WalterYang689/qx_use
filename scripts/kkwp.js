@@ -1,9 +1,10 @@
 /*
-夸克网盘签到 · v1.3.3
+夸克网盘签到 · v1.3.4
 作者：@WalterYang
 更新时间：2026-12-10
 
 更新内容
+v1.3.4  2026-12-11  抓 CK 提示改为书面表述
 v1.3.3  2026-12-11  抓 CK 提示压成一行
 v1.3.2  2026-12-11  出错通知文案改得更友好
 v1.3.0  2026-12-10  通知带本次奖励、签到累计容量、网盘容量（总/已用/剩余）；同账号参数轮换不再重复建号；兼容 drive-m 与 drive-member 域名
@@ -299,8 +300,8 @@ async function getCookie() {
         $.log(`[${newData.userName}] 签到参数未变化，已跳过重复通知`);
         return;
     }
-    const tip = userCookie.length > 1 ? `${cronDesc()}自动签到，共 ${userCookie.length} 个账号` : `${cronDesc()}自动签到，抓完可关「获取CK」`;
-    $.msg(`夸克网盘签到`, `✅ 已记下 ${newData.userName}`, tip);
+    const tip = userCookie.length > 1 ? `账号 ${newData.userName} ｜ 共 ${userCookie.length} 个账号 ｜ ${cronDesc()}自动签到` : `账号 ${newData.userName} ｜ ${cronDesc()}自动签到 ｜ 可关闭「获取CK」`;
+    $.msg(`夸克网盘签到`, `✅ 凭证已保存`, tip);
 }
 
 // 把 cron 翻成人话：30 9 * * * → 每天 09:30
