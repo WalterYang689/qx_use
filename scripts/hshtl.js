@@ -1,8 +1,8 @@
 /*
-灰太狼霸王餐 · v1.1.0
+灰太狼霸王餐 · v1.1.1
 作者：@WalterYang
 更新时间：2026-12-11
-更新内容：签到后输出 VIP 剩余天数与到期时间、余额、可提现、累计提现、累计收益
+更新内容：账号信息按「一账号一段」输出，账号名只在首行出现
 备注：token 存 hshtl_data，打开 App 进「我的」自动抓取
 */
 const $ = new Env("灰太狼霸王餐");
@@ -21,8 +21,8 @@ $.is_debug = ($.isNode() ? process.env.IS_DEDUG : $.getdata('is_debug')) || 'fal
 async function main() {
     for (let user of $.userList) {
         try {
-            await user.sign();
-            await user.account();
+            const signLine = await user.sign();
+            await user.account(signLine);
             $.succCount++;
         } catch (e) {
             DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
@@ -30,7 +30,7 @@ async function main() {
     }
     $.title = `共${$.userList.length}个账号,成功${$.succCount}个`;
     //notify
-    await sendMsg($.notifyMsg.join("\n"));
+    await sendMsg($.notifyMsg.join("\n\n"));
 }
 
 //用户
@@ -82,50 +82,39 @@ class UserInfo {
     //签到 + 结果汇总
     async sign() {
         const st = await this.signLog();
-        if (String(st?.today) === "1") {
-            DoubleLog(`[${this.userName}] 今日已签到，连续 ${st?.signnum ?? 0} 天`);
-            return;
-        }
+        if (String(st?.today) === "1") return `今日已签到，连续 ${st?.signnum ?? 0} 天`;
         const res = await this.userSign();
-        if (res?.code == 200) {
-            DoubleLog(`[${this.userName}] 签到成功，连续 ${res?.data?.mum ?? st?.signnum ?? 0} 天`);
-            return;
-        }
-        if (`${res?.msg}`.indexOf("已签到") >= 0) {
-            DoubleLog(`[${this.userName}] 今日已签到，连续 ${st?.signnum ?? 0} 天`);
-            return;
-        }
+        if (res?.code == 200) return `签到成功，连续 ${res?.data?.mum ?? st?.signnum ?? 0} 天`;
+        if (`${res?.msg}`.indexOf("已签到") >= 0) return `今日已签到，连续 ${st?.signnum ?? 0} 天`;
         throw new Error(res?.msg || `签到失败`);
     }
-    //会员与账户信息（签到后输出）
-    async account() {
+    //会员与账户信息（签到后输出，一个账号一段）
+    async account(signLine) {
         const [info, total] = [await this.fetch(`/User/index`), await this.fetch({ url: `/User/get_total`, type: "post", dataType: "json", body: {} })];
         const d = info?.data || {}, t = total?.data || {};
-        const tag = `[${this.userName}]`;
         if ($.is_debug === "true") debug(d, "User/index"), debug(t, "User/get_total");
-
-        const vip = vipText(d);
-        if (vip) $.notifyMsg.push(`${tag} ${vip}`);
 
         const balance = num(d.balance ?? t.balance);
         // App「我的」页里「余额」和「可提现」两个卡片都取 balance（t.withdra = e.data.balance）
-        const cash = pick([num(pick([t.withdra, t.withdrawable, d.withdrawable, d.can_withdraw, t.can_withdraw])), num(d.balance)]);
-        $.notifyMsg.push(`${tag} 余额 ${money(balance)}，可提现 ${money(cash)}`);
-
+        const cash = pick([num(t.withdra), num(t.withdrawable), num(d.withdrawable), num(d.can_withdraw), num(t.can_withdraw), balance]);
         const profit = num(pick([t.total_profit, d.total_profit, d.profit]));
-        const withdraw = num(pick([t.total_withdraw, t.total_withdra, t.withdraw_total, t.cash_total, d.total_withdraw, d.withdraw_total, d.withdra]));
+        const withdraw = pick([num(t.total_withdraw), num(t.total_withdra), num(t.withdraw_total), num(t.cash_total), num(d.total_withdraw), num(d.withdraw_total), num(d.withdra)]);
         // 服务端没给累计提现时，按「累计收益 - 余额」兜底（余额即未提现部分）
-        const withdrawFallback = isNaN(withdraw) && !isNaN(profit) && !isNaN(balance) ? Math.max(profit - balance, 0) : NaN;
-        const totalWithdraw = isNaN(withdraw) ? withdrawFallback : withdraw;
-        $.notifyMsg.push(`${tag} 累计提现 ${money(totalWithdraw)}，累计收益 ${money(profit)}`);
+        const totalWithdraw = !isNaN(withdraw) ? withdraw : (!isNaN(profit) && !isNaN(balance) ? Math.max(profit - balance, 0) : NaN);
 
+        const lines = [];
+        const vip = vipText(d);
+        if (vip) lines.push(vip);
+        lines.push(`余额 ${money(balance)} ｜ 可提现 ${money(cash)} ｜ 累计提现 ${money(totalWithdraw)}`);
         const extra = [];
         const reduce = num(pick([t.total_reduce, d.total_reduce]));
         const commission = num(pick([t.total_commission, d.total_commission]));
         if (!isNaN(reduce)) extra.push(`返现 ${money(reduce)}`);
         if (!isNaN(commission)) extra.push(`佣金 ${money(commission)}`);
         if (Number(t.red_num) > 0) extra.push(`红包 ${t.red_num} 个`);
-        if (extra.length) $.notifyMsg.push(`${tag} ${extra.join("，")}`);
+        lines.push(`累计收益 ${money(profit)}${extra.length ? `（${extra.join("，")}）` : ""}`);
+
+        DoubleLog(`[${this.userName}] ${signLine}\n${lines.join("\n")}`);
     }
 }
 
