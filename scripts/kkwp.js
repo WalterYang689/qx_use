@@ -1,27 +1,9 @@
 /*
-------------------------------------------
-@Author: HiYoung
-@Date: 2026.12.10
-@Description: 夸克网盘每日签到
-------------------------------------------
-@Refer:
-原作者：許諾
-原插件：https://github.com/Crack22/loon-plugins/blob/main/loon-quark/QuarkCheckin.plugin
-原脚本：https://raw.githubusercontent.com/Crack22/loon-plugins/main/loon-quark/quark_checkin.js
-说明：签到接口、参数抓取思路参考原脚本，已改写为 Env.js 结构并精简为单账号
-------------------------------------------
-@Description:
-夸克网盘 每日签到领容量，通知带本次奖励、签到累计容量、网盘总容量/已用/剩余、连续天数
-
-脚本兼容：Loon（其它环境未测）
-抓参数：打开一次夸克网盘 App（进签到页）
-变量：kkwp_data 格式：[{"query":"kps=xxx&sign=xxx&vcode=xxx","ua":"Mozilla/5.0 ...","userName":"账号1"}]
-
-接口：https://drive-m.quark.cn/1/clouddrive/capacity/growth（旧域名 drive-member 同样兼容）
-状态：GET  /info  签到：POST /sign  body {"sign_cyclic":true}
-code=0 成功（data.sign_daily_reward 为本次奖励容量，单位字节）；code=44210 今日已签到
-签到累计：优先用服务端返回，没有则用本机记录累加（kkwp_data 里的 gain 字段）
-容量：总容量/已用/剩余 依次尝试 /1/clouddrive/capacity/info、/1/clouddrive/member，字段名不固定时按关键字扫描
+夸克网盘签到 · v1.3.0
+更新时间：2026-12-10
+更新内容：通知带本次奖励、签到累计容量、网盘容量（总/已用/剩余）；同账号参数轮换不再重复建号；兼容 drive-m 与 drive-member 域名
+备注：参数存 kkwp_data，打开 App 签到页自动抓取
+参考：許諾 https://github.com/Crack22/loon-plugins/blob/main/loon-quark/QuarkCheckin.plugin
 */
 const $ = new Env("夸克网盘签到");
 //notify
