@@ -5,13 +5,14 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xxyx_1623308434.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-11
-#!version= 1.1.3
+#!version= 1.1.4
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 # 参考来源：https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 #
 # 更新说明
+# 1.1.4  2026-12-11  两条规则补上 img_url，通知带 App 图标
 # 1.1.3  2026-12-11  通知规整为账户、签到、宝箱三行
 # 1.1.2  2026-12-11  通知改为可提现积分、累计返现、累计单量、签到天数
 # 1.1.1  2026-12-11  通知补上账户积分、累计返现与红包
@@ -30,10 +31,10 @@ cron_time = input,"10 9 * * *",tag=签到时间,desc=五段 cron 表达式，默
 [Script]
 
 # 抓取 token：打开 App →「我的」页面，看到"更新token成功"即可把「获取CK」关掉
-response if ${url} ~= /^https:\/\/xxyx-client-api\.xiaoxiaoyouxuan\.com\/my/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/xxyx.js") with enable=${cookie_enable}, tag="晓晓优选Cookie", timeout=30, requires_body=true
+response if ${url} ~= /^https:\/\/xxyx-client-api\.xiaoxiaoyouxuan\.com\/my/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/xxyx.js") with enable=${cookie_enable}, tag="晓晓优选Cookie", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xxyx_1623308434.png", timeout=30, requires_body=true
 
 # 每日自动签到 + 做完任务列表
-cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/xxyx.js") with enable=${task_enable}, tag="晓晓优选签到", timeout=300
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/xxyx.js") with enable=${task_enable}, tag="晓晓优选签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xxyx_1623308434.png", timeout=300
 
 [MITM]
 
