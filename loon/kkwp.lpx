@@ -4,6 +4,7 @@
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png
 #!loon_version= 3.5.1(983)
+#!date= 2026-12-10
 #!tag= 薅羊毛,签到
 
 # 自用签到插件，签到参数仅存本机，无参数无法使用，不建议对外分发
@@ -13,20 +14,20 @@
 
 [Argument]
 
-cookie_enable = switch,true,tag=获取CK,desc=打开夸克网盘 App 进签到页抓参数，抓完可关
+cookie_enable = switch,true,type=boolean,tag=获取CK,desc=打开夸克网盘 App 进签到页抓参数，抓完可关
 
-task_enable = switch,true,tag=定时任务
+task_enable = switch,true,type=boolean,tag=定时任务
 
-cron_time = input,"30 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:30
+cron_time = input,"30 9 * * *",type=string,tag=签到时间,desc=五段 cron 表达式，默认每天 09:30
 
 [Script]
 
 # 抓取签到参数：打开夸克网盘 → 签到页，看到"参数更新成功"即可把「获取CK」关掉
-request if ${url} ~= /^https:\/\/drive-member\.quark\.cn\/1\/clouddrive\/capacity\/growth/i then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js") with enable=${cookie_enable}, tag="夸克网盘 Cookie", img_url="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png", requires_body=true, timeout=30
+request if ${url} ~= /^https:\/\/drive-member\.quark\.cn\/1\/clouddrive\/capacity\/growth/i then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js") with enable=${cookie_enable}, tag="夸克网盘 Cookie", img_url="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png", timeout=20
 
 # 每日自动签到：先查 info，今天没签再调 sign
 cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js") with enable=${task_enable}, tag="夸克网盘签到", img_url="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png", timeout=60
 
-[MITM]
+[Mitm]
 
 hostname = drive-member.quark.cn
