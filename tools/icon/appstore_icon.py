@@ -14,7 +14,7 @@
   python3 appstore_icon.py --size 1024 微信          # 1024 圆角图
   python3 appstore_icon.py --square 微信             # 不切角，出原始方图
   python3 appstore_icon.py --force 微信              # 忽略已存在，强制重下
-  python3 appstore_icon.py --check ~/Documents/github/qx_tools/icon 微信
+  python3 appstore_icon.py --check ~/Documents/github/my-collection/icon 微信
   python3 appstore_icon.py --id 414478124
   python3 appstore_icon.py --url 'https://apps.apple.com/cn/app/id414478124'
 """
