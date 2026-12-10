@@ -27,7 +27,7 @@ const $ = new Env("夸克网盘签到");
 //notify
 const notify = $.isNode() ? require('./sendNotify') : '';
 const ckName = "kkwp_data";
-const userCookie = $.toObj($.isNode() ? process.env[ckName] : $.getdata(ckName)) || [];
+const userCookie = dedupeList($.toObj($.isNode() ? process.env[ckName] : $.getdata(ckName)) || []);
 //用户多账号配置
 $.userIdx = 0, $.userList = [], $.notifyMsg = [];
 //成功个数
@@ -176,6 +176,34 @@ function mb(v) {
     return isNaN(n) ? 0 : Math.round(n / 1048576);
 }
 
+// 从参数串里取 kps（同一账号这个值稳定）
+function kpsOf(query) {
+    const m = String(query || "").match(/(?:^|&)kps=([^&]*)/);
+    return m ? m[1] : "";
+}
+
+// 同一账号的重复条目合并成一条，累计容量取较大值
+function dedupeList(list) {
+    const out = [];
+    for (const item of list || []) {
+        if (!item || typeof item !== "object") continue;
+        const key = kpsOf(item.query) || item.query;
+        const hit = out.findIndex(e => (kpsOf(e.query) || e.query) === key);
+        if (hit >= 0) {
+            const keep = out[hit];
+            out[hit] = {
+                ...keep,
+                ...item,
+                gain: Math.max(Number(keep.gain) || 0, Number(item.gain) || 0),
+                userName: keep.userName || item.userName
+            };
+        } else {
+            out.push(item);
+        }
+    }
+    return out;
+}
+
 // 服务端给的签到累计容量（字段名不固定，命中返回 0 表示用本机记录）
 function signTotal(d) {
     if (!d || typeof d !== "object") return 0;
@@ -255,7 +283,11 @@ async function getCookie() {
     }).join("&");
     if (!clean) throw new Error("这次请求里没带签到参数，换个签到页面再试一次");
 
-    const old = userCookie.find(e => e.query === clean);
+    const kps = kpsOf(clean);
+    // 按完整参数 → kps → 单账号兜底 的顺序认人，避免参数轮换后被记成新账号
+    let old = userCookie.find(e => e.query === clean)
+        || (kps ? userCookie.find(e => kpsOf(e.query) === kps) : null)
+        || (userCookie.length === 1 ? userCookie[0] : null);
     const newData = {
         "query": clean,
         "ua": header["user-agent"] || "",
@@ -265,8 +297,13 @@ async function getCookie() {
     // 参数和 UA 都没变就不重复通知，免得每次打开 App 都弹一条
     const same = old && old.ua === newData.ua;
 
-    if (old) old.ua = newData.ua;
-    else userCookie.push(newData);
+    if (old) {
+        old.query = newData.query;
+        old.ua = newData.ua;
+        old.host = newData.host;
+    } else {
+        userCookie.push(newData);
+    }
 
     $.setjson(userCookie, ckName);
     if (same) {
@@ -316,7 +353,7 @@ function cronDesc() {
 
 /** ---------------------------------固定不动区域----------------------------------------- */async function sendMsg(a, e) { a && ($.isNode() ? await notify.sendNotify($.name, a) : $.msg($.name, $.title || "", a, e)) }
 function DoubleLog(o) { o && ($.log(`${o}`), $.notifyMsg.push(`${o}`)) };
-async function checkEnv() { try { if (!userCookie?.length) throw new Error("还没拿到签到参数，先打开一次夸克网盘 App 进签到页"); $.log(`\n[信息] 检测到 ${userCookie?.length ?? 0} 个账号\n`), $.userList.push(...userCookie.map((o => new UserInfo(o))).filter(Boolean)) } catch (o) { throw o } }
+async function checkEnv() { try { if (!userCookie?.length) throw new Error("还没拿到签到参数，先打开一次夸克网盘 App 进签到页"); $.setjson(userCookie, ckName), $.log(`\n[信息] 检测到 ${userCookie?.length ?? 0} 个账号\n`), $.userList.push(...userCookie.map((o => new UserInfo(o))).filter(Boolean)) } catch (o) { throw o } }
 function debug(g, e = "debug") { "true" === $.is_debug && ($.log(`\n-----------${e}------------\n`), $.log("string" == typeof g ? g : $.toStr(g) || `debug error => t=${g}`), $.log(`\n-----------${e}------------\n`)) }
 //From xream's ObjectKeys2LowerCase
 function ObjectKeys2LowerCase(obj) { return !obj ? {} : Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.toLowerCase(), v])) };
