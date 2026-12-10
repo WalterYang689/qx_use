@@ -1,9 +1,10 @@
 /*
-灰太狼霸王餐 · v1.1.3
+灰太狼霸王餐 · v1.1.4
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.4  2026-12-11  抓 CK 提示压成一行，去掉多余解释
 v1.1.3  2026-12-11  抓 CK 的提示改成友好文案：已记下账号、自动签到说明、关开关提醒
 v1.1.2  2026-12-11  输出格式对齐仓库其他脚本：账号名只占首行，各维度独立一行，状态行带 ✅/✨
 v1.1.1  2026-12-11  账号信息一账号一段，账号名只在首行
@@ -241,15 +242,8 @@ async function getCookie() {
     index >= 0 ? userCookie[index] = newData : userCookie.push(newData);
 
     $.setjson(userCookie, ckName);
-    $.msg(
-        $.name,
-        `✅ 已记下 ${newData.userName}`,
-        [
-            `之后按设定时间自动签到，不用再开 App`,
-            `这次是第 ${userCookie.length} 个账号`,
-            `确认能签到后，把「获取CK」关掉更省电`
-        ].join("\n")
-    );
+    const tip = userCookie.length > 1 ? `共 ${userCookie.length} 个账号，抓完可关「获取CK」` : `抓完可关「获取CK」`;
+    $.msg($.name, `✅ 已记下 ${newData.userName}`, tip);
 }
 
 

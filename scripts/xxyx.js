@@ -1,9 +1,10 @@
 /*
-晓晓优选签到 · v1.0.7
+晓晓优选签到 · v1.0.8
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.0.8  2026-12-11  抓 CK 提示压成一行，去掉多余解释
 v1.0.7  2026-12-11  抓 CK 的提示改成友好文案：已记下账号、自动签到说明、关开关提醒
 v1.0.6  2026-12-11  任务严格串行执行，每次请求之间随机等待 2-5 秒
 v1.0.5  2026-12-11  任务严格串行执行，每次请求之间随机等待 5-8 秒
@@ -267,15 +268,8 @@ async function getCookie() {
         index > -1 ? userCookie[index] = newData : userCookie.push(newData);
 
         $.setjson(userCookie, ckName);
-        $.msg(
-            $.name,
-            `✅ 已记下 ${newData.userName}`,
-            [
-                `之后按设定时间自动签到，不用再开 App`,
-                `这次是第 ${userCookie.length} 个账号`,
-                `确认能签到后，把「获取CK」关掉更省电`
-            ].join("\n")
-        );
+        const tip = userCookie.length > 1 ? `共 ${userCookie.length} 个账号，抓完可关「获取CK」` : `抓完可关「获取CK」`;
+        $.msg($.name, `✅ 已记下 ${newData.userName}`, tip);
     } catch (e) {
         throw e;
     }
