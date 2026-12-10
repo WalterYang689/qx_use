@@ -1,8 +1,8 @@
 /*
-晓晓优选签到 · v1.0.3
+晓晓优选签到 · v1.0.4
 作者：@WalterYang
 更新时间：2026-12-11
-更新内容：通知规整为账户、签到、宝箱三行，任务并到签到行
+更新内容：任务逐个打日志（进度、每次成败、跳过原因），已完成的直接跳过不再请求
 备注：参数存 xxyx_data，打开 App 进「我的」页面自动抓取
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 */
@@ -127,25 +127,51 @@ class UserInfo {
         //2、能量宝箱
         const boxLine = this.dealBox(sign, panel, today);
 
-        //3、做任务（分享 / 观看视频）
+        //3、做任务（分享 / 观看视频），已完成的不再执行
         const taskLines = [];
         let tasks = await this.getTaskList();
-        for (const task of tasks.filter(e => [2, 3].includes(Number(e.taskType)) && e.isCompleted == 0)) {
-            const remain = Number(task.dailyCount || 0) - Number(task.completedTimes || 0);
-            if (remain <= 0) continue;
+        let autoTotal = 0, autoDone = 0;
+        $.log(`\n[任务] 共 ${tasks.length} 个任务`);
+        for (const task of tasks) {
+            const type = Number(task.taskType);
+            const name = task.taskName;
+            const done = Number(task.completedTimes || 0);
+            const total = Number(task.dailyCount || 0);
+            //签到在第一步已处理
+            if (type === 1) {
+                $.log(`[任务] ${name}：签到已在第一步处理，跳过`);
+                continue;
+            }
+            //邀请、下单这类脚本做不了
+            if (![2, 3].includes(type)) {
+                $.log(`[任务] ${name}：需要手动完成，跳过`);
+                continue;
+            }
+            autoTotal++;
+            if (task.isCompleted == 1 || (total > 0 && done >= total)) {
+                $.log(`[任务] ${name}：今天已完成（${done}/${total}），跳过`);
+                autoDone++;
+                continue;
+            }
+            const remain = total - done;
+            $.log(`[任务] ${name}：进度 ${done}/${total}，还差 ${remain} 次`);
             let ok = 0;
             for (let i = 0; i < remain; i++) {
-                if (await this.completeTask(task.taskId)) ok++;
+                const success = await this.completeTask(task.taskId);
+                if (success) ok++;
+                $.log(`[任务] ${name} 第 ${i + 1}/${remain} 次：${success ? "成功" : "失败"}`);
                 await $.wait(600);
             }
-            taskLines.push(`${task.taskName} ${ok}/${remain}`);
+            taskLines.push(`${name} ${done + ok}/${total}`);
         }
 
         //4、汇总
         const energyAfter = await this.getEnergy();
         const userInfo = await this.getUserInfo();
         const nick = userInfo?.nick?.trim() || this.userName;
-        const taskDesc = taskLines.length ? ` ｜ 任务 ${taskLines.join("、")}` : "";
+        const taskDesc = taskLines.length
+            ? ` ｜ 任务 ${taskLines.join("、")}`
+            : (autoTotal > 0 && autoDone === autoTotal ? " ｜ 任务 已全部完成" : "");
         const days = panel.continuousDays ?? sign?.continuousDays ?? 0;
         const lines = [
             this.accountLine(userInfo, days),
