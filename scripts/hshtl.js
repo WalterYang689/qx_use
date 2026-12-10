@@ -1,8 +1,8 @@
 /*
-灰太狼霸王餐 · v1.0.0
+灰太狼霸王餐 · v1.1.0
 作者：@WalterYang
-更新时间：2026-12-10
-更新内容：每日签到，通知带会员到期、余额、可提现与累计收益；请求与响应均为 base64(JSON)
+更新时间：2026-12-11
+更新内容：签到后输出 VIP 剩余天数与到期时间、余额、可提现、累计提现、累计收益
 备注：token 存 hshtl_data，打开 App 进「我的」自动抓取
 */
 const $ = new Env("灰太狼霸王餐");
@@ -97,38 +97,65 @@ class UserInfo {
         }
         throw new Error(res?.msg || `签到失败`);
     }
-    //会员与账户信息
+    //会员与账户信息（签到后输出）
     async account() {
         const [info, total] = [await this.fetch(`/User/index`), await this.fetch({ url: `/User/get_total`, type: "post", dataType: "json", body: {} })];
         const d = info?.data || {}, t = total?.data || {};
+        const tag = `[${this.userName}]`;
+        if ($.is_debug === "true") debug(d, "User/index"), debug(t, "User/get_total");
+
         const vip = vipText(d);
-        if (vip) $.notifyMsg.push(vip);
+        if (vip) $.notifyMsg.push(`${tag} ${vip}`);
+
+        const balance = num(d.balance ?? t.balance);
         // App「我的」页里「余额」和「可提现」两个卡片都取 balance（t.withdra = e.data.balance）
-        $.notifyMsg.push(`余额 ${money(d.balance)}`);
-        $.notifyMsg.push(`可提现 ${money(d.balance)}`);
-        $.notifyMsg.push(`累计收益 ${money(t.total_profit ?? d.profit)}（返现 ${money(t.total_reduce)}，佣金 ${money(t.total_commission)}，红包 ${t.red_num ?? 0} 个）`);
+        const cash = pick([num(pick([t.withdra, t.withdrawable, d.withdrawable, d.can_withdraw, t.can_withdraw])), num(d.balance)]);
+        $.notifyMsg.push(`${tag} 余额 ${money(balance)}，可提现 ${money(cash)}`);
+
+        const profit = num(pick([t.total_profit, d.total_profit, d.profit]));
+        const withdraw = num(pick([t.total_withdraw, t.total_withdra, t.withdraw_total, t.cash_total, d.total_withdraw, d.withdraw_total, d.withdra]));
+        // 服务端没给累计提现时，按「累计收益 - 余额」兜底（余额即未提现部分）
+        const withdrawFallback = isNaN(withdraw) && !isNaN(profit) && !isNaN(balance) ? Math.max(profit - balance, 0) : NaN;
+        const totalWithdraw = isNaN(withdraw) ? withdrawFallback : withdraw;
+        $.notifyMsg.push(`${tag} 累计提现 ${money(totalWithdraw)}，累计收益 ${money(profit)}`);
+
+        const extra = [];
+        const reduce = num(pick([t.total_reduce, d.total_reduce]));
+        const commission = num(pick([t.total_commission, d.total_commission]));
+        if (!isNaN(reduce)) extra.push(`返现 ${money(reduce)}`);
+        if (!isNaN(commission)) extra.push(`佣金 ${money(commission)}`);
+        if (Number(t.red_num) > 0) extra.push(`红包 ${t.red_num} 个`);
+        if (extra.length) $.notifyMsg.push(`${tag} ${extra.join("，")}`);
     }
 }
 
 /* ------------------------------ 工具区 ------------------------------ */
 
-// 会员到期：优先用服务端给的 expire_date，否则按 expire_time 换算
+// 会员到期：优先用服务端给的 expire_date，否则按 expire_time 换算，同时给出剩余天数
 function vipText(d) {
-    let left = "";
-    if (d?.expire_time) {
-        const days = Math.ceil((Number(d.expire_time) * 1000 - Date.now()) / 86400000);
-        left = days > 0 ? `剩 ${days} 天` : `已过期`;
-    }
-    const raw = d?.expire_date || "";
-    const date = raw ? raw.split(" ")[0] : (d?.expire_time ? $.time("yyyy-MM-dd", Number(d.expire_time) * 1000) : "");
-    if (!left && !date) return "";
-    if (!left) return `VIP ${date} 到期`;
-    return `VIP ${left}${date ? `，${date} 到期` : ""}`;
+    const ts = Number(d?.expire_time) > 0 ? Number(d.expire_time) * 1000 : 0;
+    const rawDate = `${d?.expire_date || ""}`.trim().replace(/(\d{2}:\d{2}):\d{2}$/, "$1");
+    const date = rawDate || (ts ? $.time("yyyy-MM-dd HH:mm", ts) : "");
+    if (!date) return "";
+    if (!ts) return `VIP ${date} 到期`;
+    const left = Math.round((ts - Date.now()) / 86400000);
+    if (left < 0) return `VIP 已过期（${date}）`;
+    return left > 0 ? `VIP 剩 ${left} 天，${date} 到期` : `VIP 剩不到 1 天，${date} 到期`;
+}
+
+// 依次取第一个存在的字段值
+function pick(list) {
+    for (const v of list) if (v !== undefined && v !== null && v !== "" && !(typeof v === "number" && isNaN(v))) return v;
+    return undefined;
+}
+
+function num(v) {
+    const n = Number(v);
+    return v === undefined || v === null || v === "" || isNaN(n) ? NaN : n;
 }
 
 function money(v) {
-    const n = Number(v);
-    return isNaN(n) ? `${v ?? "0.00"}` : n.toFixed(2);
+    return isNaN(v) ? "0.00" : Number(v).toFixed(2);
 }
 
 function yearMonth() {
