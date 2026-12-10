@@ -1,8 +1,8 @@
 /*
-晓晓优选签到 · v1.0.5
+晓晓优选签到 · v1.0.6
 作者：@WalterYang
 更新时间：2026-12-11
-更新内容：任务严格串行执行，每次请求之间随机等待 5-8 秒
+更新内容：任务严格串行执行，每次请求之间随机等待 2-5 秒
 备注：参数存 xxyx_data，打开 App 进「我的」页面自动抓取
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 */
@@ -168,7 +168,7 @@ class UserInfo {
                 callsLeft--;
                 $.log(`[任务] ${name} 第 ${i + 1}/${remain} 次：${success ? "成功" : "失败"}`);
                 if (callsLeft > 0) {
-                    const gap = 5000 + Math.floor(Math.random() * 3001);
+                    const gap = 2000 + Math.floor(Math.random() * 3001);
                     $.log(`[任务] 串行等待 ${(gap / 1000).toFixed(1)} 秒`);
                     await $.wait(gap);
                 }
