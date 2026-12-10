@@ -423,7 +423,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     alias = load_alias()
     # 默认顺带查一下仓库的 icon 目录，避免和历史图标重复
-    repo_icon = os.path.expanduser("~/Documents/github/qx_use/icon")
+    repo_icon = os.path.join(os.path.dirname(HERE), "icon")
     if not args.check and os.path.isdir(repo_icon):
         args.check.append(repo_icon)
     dirs = [args.out] + list(args.check)

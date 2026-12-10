@@ -38,8 +38,9 @@ import urllib.request
 from datetime import datetime, timezone, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ICON_DIR = os.path.join(HERE, "icon")
-OUT_JSON = os.path.join(HERE, "App-Icon.json")
+ROOT = os.path.dirname(HERE)
+ICON_DIR = os.path.join(ROOT, "icon")
+OUT_JSON = os.path.join(ROOT, "App-Icon.json")
 NAMES_JSON = os.path.join(HERE, "icon-names.json")
 
 REPO = "WalterYang689/qx_use"

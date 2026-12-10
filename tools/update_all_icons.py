@@ -28,7 +28,8 @@ import time
 import appstore_icon as ai
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ICON_DIR = os.path.join(HERE, "icon")
+ROOT = os.path.dirname(HERE)
+ICON_DIR = os.path.join(ROOT, "icon")
 SYNC = os.path.join(HERE, "sync_icon_json.py")
 
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
@@ -166,7 +167,7 @@ def main():
         return 0
 
     print("\n▶ 重建 App-Icon.json")
-    code = subprocess.call([sys.executable, SYNC], cwd=HERE)
+    code = subprocess.call([sys.executable, SYNC], cwd=ROOT)
     if code != 0:
         print("  ⚠️  sync_icon_json.py 返回非 0，请检查")
     return 0 if not failed else 2

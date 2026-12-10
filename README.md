@@ -5,9 +5,10 @@
 ## 目录
 
 - `loon/` 插件（.lpx）
+- `scripts/` 插件用到的 JS
 - `icon/` 图标，命名 `缩写_appid.png`
-- `App-Icon.json` 图标库订阅，由脚本生成
-- 另附取图标、同步 json 的小脚本
+- `tools/` 图标维护脚本与配置
+- `App-Icon.json` 图标库订阅，由工具生成
 
 ## 插件
 
