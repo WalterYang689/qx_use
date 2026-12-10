@@ -1,9 +1,10 @@
 /*
-晓晓优选签到 · v1.0.7
+晓晓优选签到 · v1.0.8
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.0.8  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，报错与标题表述同步优化
 v1.0.7  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
 v1.0.6  2026-12-11  任务严格串行执行，每次请求之间随机等待 2-5 秒
 v1.0.5  2026-12-11  任务严格串行执行，每次请求之间随机等待 5-8 秒
@@ -38,7 +39,7 @@ async function main() {
             DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
         }
     }
-    $.title = `共${$.userList.length}个账号,成功${$.succCount}个`;
+    $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
     //notify
     await sendMsg($.notifyMsg.join("\n"));
 }
@@ -70,8 +71,8 @@ class UserInfo {
                 o.headers = { ...this.headers, 'xx-time': `${Date.now()}`, ...(o.headers || {}) };
                 const res = await Request({ ...o, dataType: "json" });
                 debug(res, o?.url?.split("?")[0].split('/').pop());
-                if (!res || typeof res !== 'object') throw new Error(`无响应`);
-                if (res.code == 401) throw new Error(res.msg || `登录失效，重新抓一次 token`);
+                if (!res || typeof res !== 'object') throw new Error(`接口没有返回内容，稍后再试`);
+                if (res.code == 401) throw new Error(res.msg || `登录状态已失效，重新抓一次凭证`);
                 return res;
             } catch (e) {
                 this.ckStatus = false;
@@ -82,13 +83,13 @@ class UserInfo {
     //今日签到面板
     async getInfo() {
         const res = await this.fetch(`/client/energy/mall/v2/info`);
-        if (res.code != 200 || !res.data) throw new Error(res.msg || `签到面板查询失败`);
+        if (res.code != 200 || !res.data) throw new Error(res.msg || `签到面板没查到，稍后再试`);
         return res.data;
     }
     //能量余额
     async getEnergy() {
         const res = await this.fetch(`/client/energy/mall/getUserEnergy`);
-        if (res.code != 200) throw new Error(res.msg || `能量查询失败`);
+        if (res.code != 200) throw new Error(res.msg || `能量没查到，稍后再试`);
         return Number(res?.data?.energy) || 0;
     }
     //用户信息
@@ -99,7 +100,7 @@ class UserInfo {
     //每日签到（v2，返回里带宝箱 box）
     async signIn() {
         const res = await this.fetch({ url: `/client/energy/mall/v2/signIn`, type: "post", body: {} });
-        if (res.code != 200 || !res.data) throw new Error(res.msg || `签到失败`);
+        if (res.code != 200 || !res.data) throw new Error(res.msg || `签到没成功，稍后再试`);
         return res.data;
     }
     //任务列表
@@ -200,7 +201,7 @@ class UserInfo {
             boxLine
         ].filter(Boolean);
         DoubleLog(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${lines.join("\n")}`);
-        if (!this.ckStatus) throw new Error(`token 已失效，重新抓一次`);
+        if (!this.ckStatus) throw new Error(`凭证已失效，重新抓一次`);
     }
     //账户概览（/my 与签到面板里的字段）
     accountLine(userInfo, days) {
@@ -210,7 +211,7 @@ class UserInfo {
         const orders = userInfo?.orderNum;
         if (score !== undefined && score !== null && score !== "") parts.push(`可提现积分 ${score}`);
         if (Number(cash) > 0) parts.push(`累计返现 ${cash} 元`);
-        if (Number(orders) > 0) parts.push(`累计单量 ${orders} 单`);
+        if (Number(orders) > 0) parts.push(`累计订单 ${orders} 单`);
         if (Number(days) > 0) parts.push(`签到天数 ${days} 天`);
         return parts.length ? `账户：${parts.join(" ｜ ")}` : "";
     }
@@ -253,7 +254,7 @@ async function getCookie() {
         const header = ObjectKeys2LowerCase($request.headers) ?? {};
         const body = $.toObj($response.body) ?? {};
 
-        if (!body?.data?.mobile) throw new Error("不在「我的」页面，没拿到账号信息");
+        if (!body?.data?.mobile) throw new Error("不在「我的」页面，这次没拿到账号信息");
 
         if (!header["xx-token"]) throw new Error("没拿到 xx-token，确认 MITM 已开启");
 
@@ -264,11 +265,12 @@ async function getCookie() {
         }
 
         const index = userCookie.findIndex(e => e.userId == newData.userId);
-        index > -1 ? userCookie[index] = newData : userCookie.push(newData);
+        const isUpdate = index > -1;
+        isUpdate ? userCookie[index] = newData : userCookie.push(newData);
 
         $.setjson(userCookie, ckName);
-        const tip = userCookie.length > 1 ? `账号 ${newData.userName} ｜ 共 ${userCookie.length} 个账号 ｜ 可关闭「获取CK」` : `账号 ${newData.userName} ｜ 可关闭「获取CK」`;
-        $.msg($.name, `✅ 凭证已保存`, tip);
+        const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");
+        $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
     } catch (e) {
         throw e;
     }

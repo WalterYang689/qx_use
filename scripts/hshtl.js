@@ -1,9 +1,10 @@
 /*
-灰太狼霸王餐 · v1.1.3
+灰太狼霸王餐 · v1.1.4
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.4  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，报错与标题表述同步优化
 v1.1.3  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
 v1.1.2  2026-12-11  输出格式对齐仓库其他脚本：账号名只占首行，各维度独立一行，状态行带 ✅/✨
 v1.1.1  2026-12-11  账号信息一账号一段，账号名只在首行
@@ -35,7 +36,7 @@ async function main() {
             DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
         }
     }
-    $.title = `共${$.userList.length}个账号,成功${$.succCount}个`;
+    $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
     //notify
     await sendMsg($.notifyMsg.join("\n"));
 }
@@ -68,7 +69,7 @@ class UserInfo {
                 const res = await Request({ ...o, headers: o.headers || this.headers, url: o.url, dataType: "json" })
                 const data = Decode(res)
                 debug(data, o?.url?.substring(o?.url?.lastIndexOf('/') + 1));
-                if (data?.code == 401) throw new Error(data?.msg || `登录失效`);
+                if (data?.code == 401) throw new Error(data?.msg || `登录状态已失效，重新抓一次凭证`);
                 return data;
             } catch (e) {
                 this.ckStatus = false;
@@ -79,7 +80,7 @@ class UserInfo {
     //查询签到状态
     async signLog() {
         const res = await this.fetch(`/User/sign_log?yearmonth=${yearMonth()}`);
-        if (res?.code != 200) throw new Error(res?.msg || `查询失败`);
+        if (res?.code != 200) throw new Error(res?.msg || `签到状态没查到，稍后再试`);
         return res?.data;
     }
     //签到
@@ -93,7 +94,7 @@ class UserInfo {
         const res = await this.userSign();
         if (res?.code == 200) return `✅ 签到成功，连续 ${res?.data?.mum ?? st?.signnum ?? 0} 天`;
         if (`${res?.msg}`.indexOf("已签到") >= 0) return `✨ 今日已签到，连续 ${st?.signnum ?? 0} 天`;
-        throw new Error(res?.msg || `签到失败`);
+        throw new Error(res?.msg || `签到没成功，稍后再试`);
     }
     //会员与账户信息（签到后输出，一个账号一段）
     async account(signLine) {
@@ -133,7 +134,7 @@ function vipText(d) {
     if (!date) return "";
     if (!ts) return `VIP ${date} 到期`;
     const left = Math.round((ts - Date.now()) / 86400000);
-    if (left < 0) return `VIP 已过期（${date}）`;
+    if (left < 0) return `VIP 已过期 ｜ ${date}`;
     return left > 0 ? `VIP 剩 ${left} 天 ｜ ${date} 到期` : `VIP 剩不到 1 天 ｜ ${date} 到期`;
 }
 
@@ -238,11 +239,12 @@ async function getCookie() {
     }
 
     const index = userCookie.findIndex(e => e.userId == newData.userId);
-    index >= 0 ? userCookie[index] = newData : userCookie.push(newData);
+    const isUpdate = index >= 0;
+    isUpdate ? userCookie[index] = newData : userCookie.push(newData);
 
     $.setjson(userCookie, ckName);
-    const tip = userCookie.length > 1 ? `账号 ${newData.userName} ｜ 共 ${userCookie.length} 个账号 ｜ 可关闭「获取CK」` : `账号 ${newData.userName} ｜ 可关闭「获取CK」`;
-    $.msg($.name, `✅ 凭证已保存`, tip);
+    const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");
+    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
 }
 
 
@@ -266,7 +268,7 @@ async function getCookie() {
 
 /** ---------------------------------固定不动区域----------------------------------------- */async function sendMsg(a, e) { a && ($.isNode() ? await notify.sendNotify($.name, a) : $.msg($.name, $.title || "", a, e)) }
 function DoubleLog(o) { o && ($.log(`${o}`), $.notifyMsg.push(`${o}`)) };
-async function checkEnv() { try { if (!userCookie?.length) throw new Error("未获取token"); $.log(`\n[信息] 检测到 ${userCookie?.length ?? 0} 个账号\n`), $.userList.push(...userCookie.map((o => new UserInfo(o))).filter(Boolean)) } catch (o) { throw o } }
+async function checkEnv() { try { if (!userCookie?.length) throw new Error("还没拿到凭证，打开 App 进「我的」页面抓一次"); $.log(`\n[信息] 检测到 ${userCookie?.length ?? 0} 个账号\n`), $.userList.push(...userCookie.map((o => new UserInfo(o))).filter(Boolean)) } catch (o) { throw o } }
 function debug(g, e = "debug") { "true" === $.is_debug && ($.log(`\n-----------${e}------------\n`), $.log("string" == typeof g ? g : $.toStr(g) || `debug error => t=${g}`), $.log(`\n-----------${e}------------\n`)) }
 //From xream's ObjectKeys2LowerCase
 function ObjectKeys2LowerCase(obj) { return !obj ? {} : Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.toLowerCase(), v])) };

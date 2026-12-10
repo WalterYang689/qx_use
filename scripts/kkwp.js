@@ -1,9 +1,10 @@
 /*
-夸克网盘签到 · v1.3.2
+夸克网盘签到 · v1.3.3
 作者：@WalterYang
 更新时间：2026-12-10
 
 更新内容
+v1.3.3  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，报错与标题表述同步优化
 v1.3.2  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
 v1.3.0  2026-12-10  通知带本次奖励、签到累计容量、网盘容量（总/已用/剩余）；同账号参数轮换不再重复建号；兼容 drive-m 与 drive-member 域名
 更早版本  接管前记录，未保留
@@ -33,7 +34,7 @@ async function main() {
             DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
         }
     }
-    $.title = `共${$.userList.length}个账号,成功${$.succCount}个`;
+    $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
     //notify
     await sendMsg($.notifyMsg.join("\n"));
 }
@@ -64,8 +65,8 @@ class UserInfo {
                 if (o?.url?.startsWith("/")) o.url = this.baseUrl + o.url;
                 const res = await Request({ ...o, headers: o.headers || this.headers, url: o.url, dataType: "json" });
                 debug(res, o?.url?.split("?")[0].split('/').pop());
-                if (!res || typeof res !== 'object') throw new Error(`无响应`);
-                if (res?.code == 401) throw new Error(res?.message || res?.msg || `登录失效`);
+                if (!res || typeof res !== 'object') throw new Error(`接口没有返回内容，稍后再试`);
+                if (res?.code == 401) throw new Error(res?.message || res?.msg || `登录状态已失效，重新抓一次参数`);
                 return res;
             } catch (e) {
                 this.ckStatus = false;
@@ -76,7 +77,7 @@ class UserInfo {
     //签到状态
     async info() {
         const res = await this.fetch(`/1/clouddrive/capacity/growth/info?__t=${Date.now()}&sign_cyclic=true&${this.query}`);
-        if (res?.code != 0 || !res?.data?.cap_sign) throw new Error(res?.message || res?.msg || `状态查询失败，参数可能失效`);
+        if (res?.code != 0 || !res?.data?.cap_sign) throw new Error(res?.message || res?.msg || `签到状态没查到，可能参数已失效，重新抓一次`);
         return res.data;
     }
     //签到
@@ -129,7 +130,7 @@ class UserInfo {
             this.report(`今天已经签过啦（${dayText}）`, sp, apiGain || this.gain, !!apiGain);
             return;
         }
-        throw new Error(`签到失败（${res?.code ?? "-"} ${res?.message || res?.msg || "没有响应"}），打开一次 App 重新抓下参数`);
+        throw new Error(`签到没成功（${res?.code ?? "-"} ${res?.message || res?.msg || "没有返回内容"}），打开一次 App 重新抓参数`);
     }
     // 本机记录签到累计容量，服务端不给累计值时用它兜底
     saveGain() {
@@ -149,9 +150,9 @@ class UserInfo {
             const parts = [`总容量 ${size(sp.total)}`];
             if (sp.used) parts.push(`已用 ${size(sp.used)}`);
             if (sp.free) parts.push(`剩余 ${size(sp.free)}`);
-            DoubleLog(`网盘容量 ${parts.join("｜")}`);
+            DoubleLog(`网盘容量 ${parts.join(" ｜ ")}`);
         } else {
-            DoubleLog(`网盘容量 这次没读到，不影响签到`);
+            DoubleLog(`网盘容量未读取，不影响签到`);
         }
     }
 }
@@ -285,6 +286,7 @@ async function getCookie() {
     // 参数和 UA 都没变就不重复通知，免得每次打开 App 都弹一条
     const same = old && old.ua === newData.ua;
 
+    const isUpdate = !!old;
     if (old) {
         old.query = newData.query;
         old.ua = newData.ua;
@@ -298,8 +300,8 @@ async function getCookie() {
         $.log(`[${newData.userName}] 签到参数未变化，已跳过重复通知`);
         return;
     }
-    const tip = userCookie.length > 1 ? `账号 ${newData.userName} ｜ 共 ${userCookie.length} 个账号 ｜ ${cronDesc()}自动签到` : `账号 ${newData.userName} ｜ ${cronDesc()}自动签到 ｜ 可关闭「获取CK」`;
-    $.msg(`夸克网盘签到`, `✅ 凭证已保存`, tip);
+    const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", `${cronDesc()}自动签到`, "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");
+    $.msg(`夸克网盘签到`, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
 }
 
 // 把 cron 翻成人话：30 9 * * * → 每天 09:30
