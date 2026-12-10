@@ -1,10 +1,38 @@
 {
     "name": "HiYoung图标库",
-    "description": "作者：WalterYang689｜更新时间：2026-12-10 07:35",
+    "description": "作者：WalterYang689｜更新时间：2026-12-10 22:39",
     "icons": [
+        {
+            "name": "58同城",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/5tc_480079300.png"
+        },
+        {
+            "name": "阿里巴巴",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/albb_507097717.png"
+        },
         {
             "name": "阿里云盘",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/alyp_1494661473.png"
+        },
+        {
+            "name": "爱奇艺",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/aqy_393765873.png"
+        },
+        {
+            "name": "百度",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/bd_382201985.png"
+        },
+        {
+            "name": "百度地图",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/bddt_452186370.png"
+        },
+        {
+            "name": "百度输入法",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/bdsrf_916139408.png"
+        },
+        {
+            "name": "百度网盘",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/bdwp_547166701.png"
         },
         {
             "name": "波点音乐",
@@ -19,20 +47,168 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/blbl_736536022.png"
         },
         {
+            "name": "BOSS直聘",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/bzp_887314963.png"
+        },
+        {
+            "name": "豆包",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/db_6459478672.png"
+        },
+        {
+            "name": "懂车帝",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dcd_1232131998.png"
+        },
+        {
+            "name": "滴滴",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dd_554499054.png"
+        },
+        {
+            "name": "钉钉",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dd_930368978.png"
+        },
+        {
             "name": "蛋蛋不语",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ddby.png"
+        },
+        {
+            "name": "DeepSeek",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/deepse_6737597349.png"
+        },
+        {
+            "name": "多邻国Duolingo英语日语法语",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dlgdyy_570060128.png"
+        },
+        {
+            "name": "DJI Mimo",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dm_1431720653.png"
+        },
+        {
+            "name": "大麦",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dm_513829338.png"
+        },
+        {
+            "name": "多闪",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ds_1435602536.png"
+        },
+        {
+            "name": "抖省省",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dss_6756863766.png"
+        },
+        {
+            "name": "得物",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dw_1012871328.png"
+        },
+        {
+            "name": "抖音",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dy_1142110895.png"
+        },
+        {
+            "name": "抖音极速版",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dyjsb_1477031443.png"
+        },
+        {
+            "name": "抖音精选",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dyjx_6444170965.png"
+        },
+        {
+            "name": "抖音商城",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dysc_1485191072.png"
+        },
+        {
+            "name": "大众点评",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dzdp_351091731.png"
+        },
+        {
+            "name": "电子税务局",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/dzswj_6468941332.png"
         },
         {
             "name": "淘宝闪购",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/elm_507161324.png"
         },
         {
+            "name": "番茄小说",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/fqxs_1468454200.png"
+        },
+        {
+            "name": "飞书",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/fs_1401729613.png"
+        },
+        {
+            "name": "Google Chrome",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/gc_535886823.png"
+        },
+        {
+            "name": "高德地图",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/gddt_461703208.png"
+        },
+        {
+            "name": "国家网络身份认证",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/gjwlsf_1588080869.png"
+        },
+        {
+            "name": "国家医保服务平台",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/gjybfw_1490383593.png"
+        },
+        {
+            "name": "个人所得税",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/grsds_1436002627.png"
+        },
+        {
+            "name": "红果短剧",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hgdj_6451407032.png"
+        },
+        {
+            "name": "红果漫剧",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hgmj_6745890963.png"
+        },
+        {
+            "name": "航旅纵横",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hlzh_480161784.png"
+        },
+        {
+            "name": "盒马",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hm_1063183999.png"
+        },
+        {
             "name": "灰太狼霸王餐",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hshtl_1597723177.png"
         },
         {
+            "name": "华为运动健康",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hwydjk_1325481372.png"
+        },
+        {
             "name": "京东",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/jd_414245413.png"
+        },
+        {
+            "name": "京东金融",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/jdjr_895682747.png"
+        },
+        {
+            "name": "交管12123",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/jg1_1039727169.png"
+        },
+        {
+            "name": "即梦AI",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/jma_6503676563.png"
+        },
+        {
+            "name": "今日水印相机",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/jrsyxj_1319071502.png"
+        },
+        {
+            "name": "今日头条",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/jrtt_529092160.png"
+        },
+        {
+            "name": "剪映",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/jy_1458072671.png"
+        },
+        {
+            "name": "酷狗音乐",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/kgyy_472208016.png"
         },
         {
             "name": "夸克",
@@ -41,6 +217,22 @@
         {
             "name": "夸克网盘",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/kkwp_6755949705.png"
+        },
+        {
+            "name": "快手",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ks_440948110.png"
+        },
+        {
+            "name": "快手极速版",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ksjsb_1472502819.png"
+        },
+        {
+            "name": "芒果TV",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mgt_629774477.png"
+        },
+        {
+            "name": "米家",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mj_957323480.png"
         },
         {
             "name": "美团",
@@ -55,32 +247,248 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mtwi_737310995.png"
         },
         {
+            "name": "美图秀秀:视频/图片/Live人像精修工具",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mtxxsp_416048305.png"
+        },
+        {
+            "name": "蚂蚁阿福",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/myaf_6743828427.png"
+        },
+        {
+            "name": "美颜相机",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/myxj_592331499.png"
+        },
+        {
+            "name": "平安好车主—奔赴美好生活",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/pahczb_796339836.png"
+        },
+        {
+            "name": "拼多多",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/pdd_1044283059.png"
+        },
+        {
+            "name": "QQ浏览器",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/qllq_370139302.png"
+        },
+        {
             "name": "去哪儿旅行",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/qne_395096736.png"
+        },
+        {
+            "name": "QQ",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/qq_444934666.png"
+        },
+        {
+            "name": "汽水音乐",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/qsyy_1605585211.png"
+        },
+        {
+            "name": "千问",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/qw_6466733523.png"
+        },
+        {
+            "name": "企业微信",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/qywx_1087897068.png"
+        },
+        {
+            "name": "QQ邮箱",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/qyx_473225145.png"
+        },
+        {
+            "name": "QQ音乐",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/qyy_414603431.png"
+        },
+        {
+            "name": "搜狗输入法",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/sgsrf_917670924.png"
+        },
+        {
+            "name": "山姆会员商店",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/smhysd_818237113.png"
+        },
+        {
+            "name": "扫描全能王",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/smqnw_388627783.png"
         },
         {
             "name": "淘宝",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tb_387682726.png"
         },
         {
+            "name": "同程旅行",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tclx_475966832.png"
+        },
+        {
+            "name": "TestFlight",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/testfl_899247664.png"
+        },
+        {
+            "name": "铁路12306",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tl1_564818797.png"
+        },
+        {
+            "name": "腾讯会议",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/txhy_1484048379.png"
+        },
+        {
+            "name": "腾讯视频",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/txsp_458318329.png"
+        },
+        {
+            "name": "腾讯新闻",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/txxw_399363156.png"
+        },
+        {
+            "name": "腾讯元宝",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/txyb_6480446430.png"
+        },
+        {
+            "name": "UC浏览器",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ullq_586871187.png"
+        },
+        {
+            "name": "VIVO健康",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/vjk_1507758742.png"
+        },
+        {
             "name": "微博",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wb_350962117.png"
+        },
+        {
+            "name": "微店",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wd_860384719.png"
         },
         {
             "name": "歪麦霸王餐",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png"
         },
         {
+            "name": "WPS Office",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wo_599852710.png"
+        },
+        {
+            "name": "WorkBuddy",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/workbu_6761374913.png"
+        },
+        {
+            "name": "唯品会",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wph_417200582.png"
+        },
+        {
+            "name": "网上国网",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wsgw_1438998315.png"
+        },
+        {
+            "name": "微信",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wx_414478124.png"
+        },
+        {
+            "name": "网易云音乐",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wyyyy_590338362.png"
+        },
+        {
+            "name": "携程旅行",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xclx_379395415.png"
+        },
+        {
+            "name": "讯飞输入法",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xfsrf_1582446193.png"
+        },
+        {
+            "name": "西瓜视频",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xgsp_1134496215.png"
+        },
+        {
+            "name": "小红书",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xhs_741292507.png"
+        },
+        {
+            "name": "迅雷",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xl_1503466530.png"
+        },
+        {
+            "name": "喜马拉雅",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xmly_876336838.png"
+        },
+        {
+            "name": "醒图",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xt_1500526240.png"
+        },
+        {
+            "name": "系统电池分析",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xtdcfx_6752317272.png"
+        },
+        {
+            "name": "学信网",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xxw_1488854568.png"
+        },
+        {
             "name": "晓晓优选",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xxyx_1623308434.png"
+        },
+        {
+            "name": "闲鱼",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/xy_510909506.png"
+        },
+        {
+            "name": "邮储银行",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ycyh_493489515.png"
+        },
+        {
+            "name": "优酷视频",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/yksp_336141475.png"
+        },
+        {
+            "name": "云闪付",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ysf_600273928.png"
+        },
+        {
+            "name": "椰子相机",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/yzxj_6760764666.png"
         },
         {
             "name": "支付宝",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zfb_333206289.png"
         },
         {
+            "name": "中国电信",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zgdx_513836029.png"
+        },
+        {
+            "name": "中国工商银行",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zggsyh_423514795.png"
+        },
+        {
+            "name": "中国建设银行",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zgjsyh_391965015.png"
+        },
+        {
+            "name": "中国联通",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zglt_416457422.png"
+        },
+        {
+            "name": "中国农业银行",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zgnyyh_515651240.png"
+        },
+        {
             "name": "中国移动",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zgyd_583700738.png"
+        },
+        {
+            "name": "中国银行",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zgyh_399608199.png"
+        },
+        {
+            "name": "知乎",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zh_432274380.png"
+        },
+        {
+            "name": "招商银行",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zsyh_392899425.png"
+        },
+        {
+            "name": "转转",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/zz_1002355194.png"
         }
     ]
 }
