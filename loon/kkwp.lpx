@@ -22,7 +22,7 @@ cron_time = input,"30 9 * * *",tag=签到时间,desc=五段 cron 表达式，默
 [Script]
 
 # 抓取签到参数：打开夸克网盘 → 签到页，看到"参数更新成功"即可把「获取CK」关掉
-http-request if ${url} ~= /^https:\/\/drive-member\.quark\.cn\/1\/clouddrive\/capacity\/growth\// then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js") with enable=${cookie_enable}, tag="夸克网盘Cookie", timeout=20
+request if ${url} ~= /^https:\/\/drive-member\.quark\.cn\/1\/clouddrive\/capacity\/growth/ then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js") with enable=${cookie_enable}, tag="夸克网盘Cookie", timeout=20
 
 # 每日自动签到：先查 info，今天没签再调 sign
 cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js") with enable=${task_enable}, tag="夸克网盘签到", timeout=60
