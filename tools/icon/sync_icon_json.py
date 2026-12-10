@@ -5,7 +5,7 @@
 输出格式（对齐 sooyaaabo/IconLibrary 的 App-Icon.json）：
     {
       "name": "stash App图标库",
-      "description": "作者：WalterYang689｜更新时间：2026-12-05 23:00",
+      "description": "WalterYang689 · 147 个图标 · 2026-12-05 23:00",
       "icons": [ {"name": "微博", "url": "https://raw.githubusercontent.com/.../icon/wb_350962117.png"} ]
     }
 
@@ -17,7 +17,7 @@ name 解析优先级：
   2. iTunes lookup 实时查询 trackName（国区，失败兜底美区），清洗为中文主名
   3. 文件名缩写（查询失败且无缓存时的兜底）
 
-幂等：icons 列表（name+url）无变化时不重写 App-Icon.json，description 更新时间也保持不变，
+幂等：icons 列表（name+url）无变化时不重写 App-Icon.json，description 更新时间也保持不变（--force 可强制重写），
 避免 GitHub Actions 产生空提交；icon-names.json 仅在有新增/变更时写回。
 
 用法：
@@ -46,7 +46,7 @@ NAMES_JSON = os.path.join(HERE, "icon-names.json")
 REPO = "WalterYang689/stash"
 BRANCH = "main"
 DEFAULT_BASE_URL = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/icon/"
-LIB_NAME = "HiYoung图标库"
+LIB_NAME = "HiYoung 图标库"
 AUTHOR = "WalterYang689"
 
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
@@ -119,6 +119,7 @@ def parse_args():
     ap.add_argument("--branch", default=BRANCH, help="raw URL 分支，默认 main")
     ap.add_argument("--base-url", default="", help="完全自定义图标 URL 前缀，传入后忽略 --repo/--branch")
     ap.add_argument("--refresh", action="store_true", help="忽略缓存重新查询 App Store 名称")
+    ap.add_argument("--force", action="store_true", help="icons 无变化也强制重写（改 description 时用）")
     return ap.parse_args()
 
 
@@ -181,12 +182,12 @@ def main():
 
     payload = {
         "name": LIB_NAME,
-        "description": f"作者：{AUTHOR}｜更新时间：{datetime.now(CST):%Y-%m-%d %H:%M}",
+        "description": f"{AUTHOR} · {len(icons)} 个图标 · {datetime.now(CST):%Y-%m-%d %H:%M}",
         "icons": icons,
     }
 
     old = load_json(out_path, None)
-    if isinstance(old, dict) and old.get("icons") == icons:
+    if not args.force and isinstance(old, dict) and old.get("icons") == icons:
         print(f"✓ icons 列表无变化（{len(icons)} 条），跳过 {os.path.basename(out_path)} 写入")
     else:
         save_json(out_path, payload)
