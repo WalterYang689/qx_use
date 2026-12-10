@@ -1,6 +1,6 @@
 {
     "name": "HiYoung图标库",
-    "description": "作者：WalterYang689｜更新时间：2026-12-10 22:48",
+    "description": "作者：WalterYang689｜更新时间：2026-12-10 22:53",
     "icons": [
         {
             "name": "58同城",
@@ -171,6 +171,10 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/grsds_1436002627.png"
         },
         {
+            "name": "海底捞",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hdl_553115181.png"
+        },
+        {
             "name": "红果短剧",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hgdj_6451407032.png"
         },
@@ -253,6 +257,10 @@
         {
             "name": "乐视视频",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/lssp_385285922.png"
+        },
+        {
+            "name": "名创优品",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/mcyp_6468981157.png"
         },
         {
             "name": "埋堆堆",
