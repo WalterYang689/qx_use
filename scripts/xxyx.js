@@ -1,8 +1,8 @@
 /*
-晓晓优选签到 · v1.0.2
+晓晓优选签到 · v1.0.3
 作者：@WalterYang
 更新时间：2026-12-11
-更新内容：通知改为可提现积分、累计返现、累计单量、签到天数，并去掉累计红包
+更新内容：通知规整为账户、签到、宝箱三行，任务并到签到行
 备注：参数存 xxyx_data，打开 App 进「我的」页面自动抓取
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 */
@@ -145,10 +145,14 @@ class UserInfo {
         const energyAfter = await this.getEnergy();
         const userInfo = await this.getUserInfo();
         const nick = userInfo?.nick?.trim() || this.userName;
-        tasks = await this.getTaskList();
-        const taskDesc = taskLines.length ? `，任务：${taskLines.join("、")}` : "";
+        const taskDesc = taskLines.length ? ` ｜ 任务 ${taskLines.join("、")}` : "";
         const days = panel.continuousDays ?? sign?.continuousDays ?? 0;
-        DoubleLog(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${this.accountLine(userInfo, days)}${signLine}\n${boxLine}${taskDesc}`);
+        const lines = [
+            this.accountLine(userInfo, days),
+            `${signLine}${taskDesc}`,
+            boxLine
+        ].filter(Boolean);
+        DoubleLog(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${lines.join("\n")}`);
         if (!this.ckStatus) throw new Error(`token 已失效，重新抓一次`);
     }
     //账户概览（/my 与签到面板里的字段）
@@ -161,21 +165,21 @@ class UserInfo {
         if (Number(cash) > 0) parts.push(`累计返现 ${cash} 元`);
         if (Number(orders) > 0) parts.push(`累计单量 ${orders} 单`);
         if (Number(days) > 0) parts.push(`签到天数 ${days} 天`);
-        return parts.length ? `账户：${parts.join(" ｜ ")}\n` : "";
+        return parts.length ? `账户：${parts.join(" ｜ ")}` : "";
     }
     //能量宝箱：满签第 7 天，开箱结果由签到接口的 box 字段返回
     dealBox(sign, panel, today) {
         const box = sign?.box;
         if (box && (typeof box !== 'object' || Object.keys(box).length)) {
-            return `🎁 能量宝箱：开启成功 ${this.parseBox(box)}`;
+            return `宝箱：开启成功，${this.parseBox(box)}`;
         }
-        if (panel.boxObtained == 1) return `🎁 能量宝箱：今天已开过`;
+        if (panel.boxObtained == 1) return `宝箱：今天已开过`;
         if (today.isBoxDay == 1) {
             const why = panel.hasBrokenStreak == 1 ? `本轮连签中断，没满 7 天` : `签到接口没返回开箱结果，去 App「签到」页点一下宝箱`;
-            return `🎁 能量宝箱：今天是宝箱日，但没开出奖励（${why}）`;
+            return `宝箱：今天是宝箱日，没开出奖励（${why}）`;
         }
         const day = Number(panel.currentDayIndex) || 0;
-        return `🎁 能量宝箱：本轮第 ${day % 7 || 7}/7 天，第 7 天满签后可开`;
+        return `宝箱：本轮第 ${day % 7 || 7}/7 天，第 7 天满签后开`;
     }
     //把 box 里的奖励翻成一句话
     parseBox(box) {
