@@ -11,17 +11,19 @@
 
 ## 插件
 
-Loon → 插件 → 添加，粘对应地址：
+手机上点「导入」可直接调起 Loon 安装；电脑上打开无反应，复制对应 `.lpx` 地址粘到 Loon → 插件 → 添加。
 
-```text
-https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/xxyx.lpx
-https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/wmbwc.lpx
-https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/wsgw.lpx
-https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/hdl.lpx
-https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/mcyp.lpx
-https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/hshtl.lpx
-https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/kkwp.lpx
-```
+| 插件 | 功能 | 插件地址 | 脚本 | 一键导入 |
+| --- | --- | --- | --- | --- |
+| <img src="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/hshtl_1597723177.png" width="28" height="28" alt="灰太狼霸王餐"><br>灰太狼霸王餐 | 鸿食灰太狼每日签到 | [.lpx](https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/hshtl.lpx) | [脚本](https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/hshtl.js) | [导入](https://www.nsloon.com/openloon/import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2FWalterYang689%2Fqx_use%2Fmain%2Floon%2Fhshtl.lpx) |
+| <img src="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png" width="28" height="28" alt="夸克网盘签到"><br>夸克网盘签到 | 夸克网盘每日签到，通知带奖励与网盘容量 | [.lpx](https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/kkwp.lpx) | [脚本](https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js) | [导入](https://www.nsloon.com/openloon/import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2FWalterYang689%2Fqx_use%2Fmain%2Floon%2Fkkwp.lpx) |
+| <img src="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/xxyx_1623308434.png" width="28" height="28" alt="晓晓优选"><br>晓晓优选 | 晓晓优选每日签到 | [.lpx](https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/xxyx.lpx) | [脚本](https://gist.githubusercontent.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521/raw/xxyx.js) | [导入](https://www.nsloon.com/openloon/import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2FWalterYang689%2Fqx_use%2Fmain%2Floon%2Fxxyx.lpx) |
+| <img src="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/wmbwc_1594005716.png" width="28" height="28" alt="歪麦霸王餐"><br>歪麦霸王餐 | 歪麦霸王餐每日签到领券 | [.lpx](https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/wmbwc.lpx) | [脚本](https://gist.githubusercontent.com/Sliverkiss/49a9ffb2169a2becc33bf4fdbf6eb99a/raw/wmbwc.js) | [导入](https://www.nsloon.com/openloon/import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2FWalterYang689%2Fqx_use%2Fmain%2Floon%2Fwmbwc.lpx) |
+| <img src="https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/haidilao.png" width="28" height="28" alt="海底捞签到"><br>海底捞签到 | 海底捞小程序每日签到 | [.lpx](https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/hdl.lpx) | [脚本](https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/miniprogram/haidilao/haidilao.js) | [导入](https://www.nsloon.com/openloon/import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2FWalterYang689%2Fqx_use%2Fmain%2Floon%2Fhdl.lpx) |
+| <img src="https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/miniso.png" width="28" height="28" alt="名创优品签到"><br>名创优品签到 | 名创优品小程序每日签到 | [.lpx](https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/mcyp.lpx) | [脚本](https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/miniprogram/miniso/miniso.js) | [导入](https://www.nsloon.com/openloon/import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2FWalterYang689%2Fqx_use%2Fmain%2Floon%2Fmcyp.lpx) |
+| <img src="https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/sgcc.png" width="28" height="28" alt="网上国网签到"><br>网上国网签到 | 网上国网每日登录签到 | [.lpx](https://raw.githubusercontent.com/WalterYang689/qx_use/main/loon/wsgw.lpx) | [脚本](https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/sgcc/sgcc.js) | [导入](https://www.nsloon.com/openloon/import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2FWalterYang689%2Fqx_use%2Fmain%2Floon%2Fwsgw.lpx) |
+
+全部为自用签到插件，凭证只存在本机，介意勿用。
 
 ## 图标
 
