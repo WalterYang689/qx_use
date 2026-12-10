@@ -112,10 +112,10 @@ class UserInfo {
         const d = info?.data || {}, t = total?.data || {};
         const vip = vipText(d);
         if (vip) $.notifyMsg.push(vip);
-        $.notifyMsg.push(`余额 ${money(d.balance)}（可提现）`);
-        $.notifyMsg.push(`累计收益 ${money(t.total_profit ?? d.profit)}，红包 ${t.red_num ?? 0} 个`);
-        const commission = Number(d.profit);
-        if (!isNaN(commission) && commission > 0) $.notifyMsg.push(`佣金 ${money(commission)}`);
+        // App「我的」页里「余额」和「可提现」两个卡片都取 balance（t.withdra = e.data.balance）
+        $.notifyMsg.push(`余额 ${money(d.balance)}`);
+        $.notifyMsg.push(`可提现 ${money(d.balance)}`);
+        $.notifyMsg.push(`累计收益 ${money(t.total_profit ?? d.profit)}（返现 ${money(t.total_reduce)}，佣金 ${money(t.total_commission)}，红包 ${t.red_num ?? 0} 个）`);
     }
 }
 
