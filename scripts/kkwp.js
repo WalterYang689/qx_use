@@ -4,6 +4,12 @@
 @Date: 2026.12.10
 @Description: 夸克网盘每日签到
 ------------------------------------------
+@Refer:
+原作者：許諾
+原插件：https://github.com/Crack22/loon-plugins/blob/main/loon-quark/QuarkCheckin.plugin
+原脚本：https://raw.githubusercontent.com/Crack22/loon-plugins/main/loon-quark/quark_checkin.js
+说明：签到接口、参数抓取思路参考原脚本，已改写为 Env.js 结构并精简为单账号
+------------------------------------------
 @Description:
 夸克网盘 每日签到领容量，通知带本次奖励与连续天数
 

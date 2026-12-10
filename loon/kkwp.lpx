@@ -8,6 +8,8 @@
 #!tag= 薅羊毛,签到
 
 # 自用签到插件，签到参数仅存本机，无参数无法使用，不建议对外分发
+# 参考作者：許諾
+# 参考来源：https://github.com/Crack22/loon-plugins/blob/main/loon-quark/QuarkCheckin.plugin
 # 开关：获取CK 只抓签到参数，定时任务 控制每日签到
 # 参数从 drive-member.quark.cn 的 growth 请求里自动抓取，打开一次 App 进签到页即可
 # 脚本按 Env.js 写法，参数存在 kkwp_data 变量里，支持多账号
@@ -22,7 +24,7 @@ cron_time = input,"30 9 * * *",type=string,tag=签到时间,desc=五段 cron 表
 
 [Script]
 
-# 抓取签到参数：打开夸克网盘 → 签到页，看到"参数更新成功"即可把「获取CK」关掉
+# 抓取签到参数：打开夸克网盘 → 签到页，看到"参数已拿到"即可把「获取CK」关掉
 request if ${url} ~= /^https:\/\/drive-member\.quark\.cn\/1\/clouddrive\/capacity\/growth/i then script("https://raw.githubusercontent.com/WalterYang689/qx_use/main/scripts/kkwp.js", {${cron_time}}) with enable=${cookie_enable}, tag="夸克网盘 Cookie", img_url="https://raw.githubusercontent.com/WalterYang689/qx_use/main/icon/kkwp_6755949705.png", timeout=20
 
 # 每日自动签到：先查 info，今天没签再调 sign
