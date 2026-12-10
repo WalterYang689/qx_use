@@ -1,8 +1,8 @@
 /*
-晓晓优选签到 · v1.0.1
+晓晓优选签到 · v1.0.2
 作者：@WalterYang
 更新时间：2026-12-11
-更新内容：接管脚本；签到改用 v2 接口，新增能量宝箱开箱通知与账户积分、返现汇总
+更新内容：通知改为可提现积分、累计返现、累计单量、签到天数，并去掉累计红包
 备注：参数存 xxyx_data，打开 App 进「我的」页面自动抓取
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 */
@@ -112,14 +112,13 @@ class UserInfo {
 
         //1、签到
         if (panel.todaySignIn == 1) {
-            signLine = `签到：今天已签过，连签 ${panel.continuousDays ?? 0} 天`;
+            signLine = `签到：今天已签过`;
         } else {
             sign = await this.signIn();
             const base = Number(sign.baseEnergy) || 0;
             const extra = Number(sign.milestoneEnergy) || 0;
             signLine = `签到：今日 +${sign.totalEnergy ?? base + extra} 克` +
-                (extra > 0 ? `（基础 ${base} + 里程碑 ${extra}）` : "") +
-                `，连签 ${sign.continuousDays ?? 0} 天`;
+                (extra > 0 ? `（基础 ${base} + 里程碑 ${extra}）` : "");
             //签到完再拿一次面板，宝箱状态以后端为准
             panel = await this.getInfo();
             today = (panel.calendars || []).find(e => e.isToday == 1) || today;
@@ -148,18 +147,20 @@ class UserInfo {
         const nick = userInfo?.nick?.trim() || this.userName;
         tasks = await this.getTaskList();
         const taskDesc = taskLines.length ? `，任务：${taskLines.join("、")}` : "";
-        DoubleLog(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${this.accountLine(userInfo)}${signLine}\n${boxLine}${taskDesc}`);
+        const days = panel.continuousDays ?? sign?.continuousDays ?? 0;
+        DoubleLog(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${this.accountLine(userInfo, days)}${signLine}\n${boxLine}${taskDesc}`);
         if (!this.ckStatus) throw new Error(`token 已失效，重新抓一次`);
     }
-    //积分与返现（/my 里的字段）
-    accountLine(userInfo) {
+    //账户概览（/my 与签到面板里的字段）
+    accountLine(userInfo, days) {
         const parts = [];
         const score = userInfo?.availableScore;
         const cash = userInfo?.totalCashBackAmount;
-        const rebate = userInfo?.totalRebateAmount;
-        if (score !== undefined && score !== null && score !== "") parts.push(`积分 ${score}`);
+        const orders = userInfo?.orderNum;
+        if (score !== undefined && score !== null && score !== "") parts.push(`可提现积分 ${score}`);
         if (Number(cash) > 0) parts.push(`累计返现 ${cash} 元`);
-        if (Number(rebate) > 0) parts.push(`累计红包 ${rebate} 元`);
+        if (Number(orders) > 0) parts.push(`累计单量 ${orders} 单`);
+        if (Number(days) > 0) parts.push(`签到天数 ${days} 天`);
         return parts.length ? `账户：${parts.join(" ｜ ")}\n` : "";
     }
     //能量宝箱：满签第 7 天，开箱结果由签到接口的 box 字段返回
