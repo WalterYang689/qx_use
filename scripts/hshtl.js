@@ -1,8 +1,8 @@
 /*
-灰太狼霸王餐 · v1.1.1
+灰太狼霸王餐 · v1.1.2
 作者：@WalterYang
 更新时间：2026-12-11
-更新内容：账号信息按「一账号一段」输出，账号名只在首行出现
+更新内容：输出格式对齐仓库其他脚本，账号名只在首行，各维度单独一行，状态行带 ✅/✨
 备注：token 存 hshtl_data，打开 App 进「我的」自动抓取
 */
 const $ = new Env("灰太狼霸王餐");
@@ -30,7 +30,7 @@ async function main() {
     }
     $.title = `共${$.userList.length}个账号,成功${$.succCount}个`;
     //notify
-    await sendMsg($.notifyMsg.join("\n\n"));
+    await sendMsg($.notifyMsg.join("\n"));
 }
 
 //用户
@@ -82,10 +82,10 @@ class UserInfo {
     //签到 + 结果汇总
     async sign() {
         const st = await this.signLog();
-        if (String(st?.today) === "1") return `今日已签到，连续 ${st?.signnum ?? 0} 天`;
+        if (String(st?.today) === "1") return `✨ 今日已签到，连续 ${st?.signnum ?? 0} 天`;
         const res = await this.userSign();
-        if (res?.code == 200) return `签到成功，连续 ${res?.data?.mum ?? st?.signnum ?? 0} 天`;
-        if (`${res?.msg}`.indexOf("已签到") >= 0) return `今日已签到，连续 ${st?.signnum ?? 0} 天`;
+        if (res?.code == 200) return `✅ 签到成功，连续 ${res?.data?.mum ?? st?.signnum ?? 0} 天`;
+        if (`${res?.msg}`.indexOf("已签到") >= 0) return `✨ 今日已签到，连续 ${st?.signnum ?? 0} 天`;
         throw new Error(res?.msg || `签到失败`);
     }
     //会员与账户信息（签到后输出，一个账号一段）
@@ -102,19 +102,17 @@ class UserInfo {
         // 服务端没给累计提现时，按「累计收益 - 余额」兜底（余额即未提现部分）
         const totalWithdraw = !isNaN(withdraw) ? withdraw : (!isNaN(profit) && !isNaN(balance) ? Math.max(profit - balance, 0) : NaN);
 
-        const lines = [];
+        DoubleLog(`[${this.userName}] ${signLine}`);
         const vip = vipText(d);
-        if (vip) lines.push(vip);
-        lines.push(`余额 ${money(balance)} ｜ 可提现 ${money(cash)} ｜ 累计提现 ${money(totalWithdraw)}`);
+        if (vip) DoubleLog(vip);
+        DoubleLog(`余额 ${money(balance)} ｜ 可提现 ${money(cash)} ｜ 累计提现 ${money(totalWithdraw)}`);
         const extra = [];
         const reduce = num(pick([t.total_reduce, d.total_reduce]));
         const commission = num(pick([t.total_commission, d.total_commission]));
         if (!isNaN(reduce)) extra.push(`返现 ${money(reduce)}`);
         if (!isNaN(commission)) extra.push(`佣金 ${money(commission)}`);
         if (Number(t.red_num) > 0) extra.push(`红包 ${t.red_num} 个`);
-        lines.push(`累计收益 ${money(profit)}${extra.length ? `（${extra.join("，")}）` : ""}`);
-
-        DoubleLog(`[${this.userName}] ${signLine}\n${lines.join("\n")}`);
+        DoubleLog(`累计收益 ${money(profit)}${extra.length ? `（${extra.join(" ｜ ")}）` : ""}`);
     }
 }
 
@@ -129,7 +127,7 @@ function vipText(d) {
     if (!ts) return `VIP ${date} 到期`;
     const left = Math.round((ts - Date.now()) / 86400000);
     if (left < 0) return `VIP 已过期（${date}）`;
-    return left > 0 ? `VIP 剩 ${left} 天，${date} 到期` : `VIP 剩不到 1 天，${date} 到期`;
+    return left > 0 ? `VIP 剩 ${left} 天 ｜ ${date} 到期` : `VIP 剩不到 1 天 ｜ ${date} 到期`;
 }
 
 // 依次取第一个存在的字段值
