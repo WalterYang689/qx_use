@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.1.2
+歪麦霸王餐 · v1.1.3
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.3  2026-12-11  恢复 request 规则先存 token，response 按 token 补全 openid/uid；去掉脚本链接查询参数
 v1.1.2  2026-12-11  以微信 openid 作为账号主键，不再 request 先建残缺记录再回填；响应读不到稳定标识不入库
 v1.1.1  2026-12-11  通知标识改用内部数字账号（脱敏），不再展示 fission 长 uid；补 response 规则取账号信息；金币接口对齐抓包 gold/summary
 v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币通知
@@ -392,8 +393,7 @@ function sendMsg(msg) {
 async function getCookie() {
     const req = typeof $request !== "undefined" ? $request : {};
     const res = typeof $response !== "undefined" ? $response : {};
-    const method = `${req.method || "GET"}`.toUpperCase();
-    if (method === "OPTIONS") return;
+    if (`${req.method || "GET"}`.toUpperCase() === "OPTIONS") return;
 
     const header = ObjectKeys2LowerCase(req.headers || {}) ?? {};
     const token = header["token"];
@@ -404,32 +404,33 @@ async function getCookie() {
     const resBody = BodyObj(res.body);
     const info = $.toObj(AesDecrypt(resBody.data || "", H5Key)) || {};
 
+    const fissionUid = `${params.userId || ""}`;
     const innerUid = `${info.uid || ""}`;
     const phone = `${info.phoneNumber || info.meituanAccount || ""}`;
     const openid = `${info.openid || ""}`;
-    if (!openid && !innerUid) return;   //响应里读不到稳定标识，不建残缺记录
 
-    //认领顺序：openid（微信唯一标识）→ token → 内部 uid
+    //认领顺序：openid（微信唯一标识）→ token → 内部 uid → fission id
     let index = -1;
     if (openid) index = userCookie.findIndex(e => `${e.openid || ""}` === openid);
     if (index < 0) index = userCookie.findIndex(e => e.token === token);
     if (index < 0 && innerUid) index = userCookie.findIndex(e => `${e.innerUid || ""}` === innerUid);
+    if (index < 0 && fissionUid) index = userCookie.findIndex(e => `${e.userId || ""}` === fissionUid);
 
     const old = index >= 0 ? userCookie[index] : null;
-    const next = {
-        token,
-        openid,
-        innerUid,
-        mobile: phone,
-        city: params.city || old?.city || "信阳市",
-        deviceId: header["x-device-id"] || old?.deviceId || uuid(),
-        userName: info.nickName ? `${info.nickName}`.trim() : (old?.userName || "")
-    };
+    const next = old ? { ...old } : {};
+    next.token = token;
+    if (fissionUid) next.userId = fissionUid;
+    if (innerUid) next.innerUid = innerUid;
+    if (phone) next.mobile = phone;
+    if (openid) next.openid = openid;
+    next.city = params.city || old?.city || "信阳市";
+    next.deviceId = header["x-device-id"] || old?.deviceId || uuid();
+    if (info.nickName) next.userName = `${info.nickName}`.trim();
 
     index >= 0 ? userCookie[index] = next : userCookie.push(next);
     $.setjson(userCookie, ckName);
 
-    if (old) return;   //token 刷新静默保存，不重复通知
+    if (old) return;   //token 刷新、响应补全字段都静默保存，不重复通知
 
     const tip = [
         `账号 ${accountName(next)}`,
