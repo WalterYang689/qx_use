@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.5.2
+歪麦霸王餐 · v1.6.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.6.0  2026-12-11  带 token 但解不出账号的请求也建号（不再静默丢弃），签到可用；缺 uid 时跳过余额查询
 v1.5.2  2026-12-11  通知里带上脚本版本号，方便确认线上跑的是哪一版
 v1.5.1  2026-12-11  记录凭证来源域名，保存通知与自检都能看出是哪条请求抓到的
 v1.4.4  2026-12-11  诊断范围放宽到该域名下所有非静态请求，避免真实接口不在白名单时完全静默
@@ -136,12 +137,26 @@ class UserInfo {
 
     //签到结果 + 金币 + 余额，一个账号一段
     async report(signLine) {
-        const [earn, balance] = await Promise.all([this.call(Api.earningSummary), this.balance()]);
-        const d = earn?.data || {};
-
         emit(`[${accountName(this)}] ${signLine}`);
-        emit(`金币 ${money(d.availableGold)} ｜ 起兑 ${money(d.minimumExchangeNum)}`);
-        emit(`可提现麦粒 ${money(balance?.accountBalance)} ｜ 总余额 ${money(balance?.totalBalance)} ｜ 邀请 ${money(balance?.invitationBalance)} ｜ 结算 ${money(balance?.settlementBalance)} ｜ 当月返现 ${money(balance?.monthRebate)} ｜ 已提现 ${balance?.withdrawCount ?? 0} 次`);
+
+        try {
+            const d = (await this.call(Api.earningSummary))?.data || {};
+            emit(`金币 ${money(d.availableGold)} ｜ 起兑 ${money(d.minimumExchangeNum)}`);
+        } catch (e) {
+            emit(`金币查询失败：${e?.message || e}`);
+        }
+
+        //余额接口要 userId，凭证还没补全就跳过，不算失败
+        if (!this.userId) {
+            emit("余额待补全：进 App「我的」再刷一次可自动补上手机号");
+            return;
+        }
+        try {
+            const b = await this.balance();
+            emit(`可提现麦粒 ${money(b?.accountBalance)} ｜ 总余额 ${money(b?.totalBalance)} ｜ 邀请 ${money(b?.invitationBalance)} ｜ 结算 ${money(b?.settlementBalance)} ｜ 当月返现 ${money(b?.monthRebate)} ｜ 已提现 ${b?.withdrawCount ?? 0} 次`);
+        } catch (e) {
+            emit(`余额查询失败：${e?.message || e}`);
+        }
     }
 
     //余额走明文接口
@@ -567,14 +582,16 @@ async function saveCredential() {
     //并发请求可能各自读到旧数据，保存前重新读一次，尽量不互相覆盖
     ctx.saved = dedupeById(freshSaved());
 
-    //只按 uid / token / 手机号认领记录，不再用「只有一个账号」兜底，否则不同来源会互相覆盖
+    //带 token 就能签到；解不出手机号/uid 的先存成待补全记录，后续抓到完整信息会自动补齐
+    const weak = !(phone || /^\d{5,}$/.test(uid));
+    const devId = `${header["x-device-id"] || ""}`;
+
+    //认领顺序：uid → token → 手机号 → 同设备的待补全记录，不再用「只有一个账号」兜底
     const byId = uid ? ctx.saved.find(e => String(e.userId || "") === uid) : null;
     const byToken = ctx.saved.find(e => e.token === token);
     const byMobile = phone ? ctx.saved.find(e => `${e.mobile || ""}` === phone) : null;
-    const old = byId || byToken || byMobile || null;
-
-    //既不是已知账号、也没有任何账号标识的请求（如登录前探测）不建号，避免脏记录
-    if (!old && !(uid || phone)) return;
+    const byDevice = weak && devId ? ctx.saved.find(e => e.weak && e.deviceId === devId) : null;
+    const old = byId || byToken || byMobile || byDevice || null;
 
     const before = old ? { userId: old.userId || "", mobile: old.mobile || "" } : null;
 
@@ -588,6 +605,7 @@ async function saveCredential() {
     next.city = city;
     if (phone) next.mobile = phone;
     next.userName = "";
+    next.weak = weak && !next.mobile;
 
     if (old) Object.assign(old, next);
     else ctx.saved.push(next);
@@ -595,13 +613,13 @@ async function saveCredential() {
     $.setjson(ctx.saved, CkName);
 
     //仅首次拿到账号标识、或本次补齐了手机号/UID 才通知，token 刷新静默保存
-    const grew = (!before && Boolean(uid || phone)) || (before && ((!before.mobile && next.mobile) || (!before.userId && next.userId)));
+    const grew = (!before && (weak || Boolean(uid || phone))) || (before && ((!before.mobile && next.mobile) || (!before.userId && next.userId)));
     if (!grew) return;
 
     if (throttled(`${next.mobile || next.userId || next.token}`)) return;
 
     const tip = [
-        `账号 ${accountName(next)}`,
+        `账号 ${accountName(next)}${next.weak ? "（凭证待补全）" : ""}`,
         next.src ? `来源 ${next.src}` : "",
         ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
         "可关闭「获取CK」"
@@ -617,6 +635,7 @@ function accountName(user) {
     if (phone) return phone;
     if (user.userName && !/^账号\d+$/.test(user.userName)) return user.userName;
     if (user.userId) return maskUid(user.userId);
+    if (user.weak && user.token) return `凭证 ${`${user.token}`.slice(0, 4)}…`;
     return user.userName || `账号${user.index || 1}`;
 }
 
@@ -650,11 +669,16 @@ function dedupeById(list) {
     return mergeByMobile(out);
 }
 
-//有手机号或数字 uid 的记录才算有效；存在有效记录时，清掉 H5 那边留下的空壳
+//合并同手机号记录；同一 token 只留一条，弱凭证保留（签到靠 token 就够）
 function prune(list) {
     const merged = mergeByMobile(list);
-    const isSolid = e => Boolean(`${e.mobile || ""}`) || /^\d+$/.test(`${e.userId || ""}`);
-    return merged.some(isSolid) ? merged.filter(isSolid) : merged;
+    const out = [];
+    for (const item of merged) {
+        const hit = out.findIndex(e => e.token === item.token);
+        if (hit < 0) { out.push(item); continue; }
+        out[hit] = { ...out[hit], ...item, weak: Boolean(out[hit].weak && item.weak) };
+    }
+    return out;
 }
 
 //同一手机号就是同一账号：App 与 H5 两套标识会各建一条，合并成一条并保留数字 uid
