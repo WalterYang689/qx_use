@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.3
+歪麦霸王餐 · v1.3.4
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.3.4  2026-12-12  签到后复查状态，签不上就不报成功；签到天数与已签到判断兼容多种字段
 v1.3.3  2026-12-12  会员状态改成一行说清：会员类型、到期时间、剩余或过期天数
 v1.3.2  2026-12-11  会员状态改为每次任务实时调用户信息接口，抓凭证时的快照只作兜底
 v1.3.1  2026-12-11  会员到期改取用户信息接口的 vipEndDate，抓凭证时一并留存；等级回退到会员信息接口
@@ -91,10 +92,16 @@ class UserInfo {
     //签到
     async sign() {
         const st = await this.signStatus();
-        if (st.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${st.cumulativeDays ?? 0} 天`;
+        const before = signDays(st);
+        if (signedToday(st)) return `✨ 今日已签到 ｜ 连续 ${before} 天`;
+        //服务端说成功也不算数，签到后再查一次状态，确认真的签上了
         const res = await this.fetch(`/bwc/sign-in/sign`);
         const st2 = await this.signStatus();
-        const days = st2.cumulativeDays ?? st.cumulativeDays ?? 0;
+        const days = signDays(st2) || before;
+        if (!signedToday(st2) && days <= before) {
+            const msg = `${res?.msg ?? res?.message ?? ""}`.trim();
+            throw new Error(msg && !/成功/.test(msg) ? msg : "签到没有生效，App 里仍显示未签到");
+        }
         const exp = res?.data?.expGained;
         return `✅ 签到成功${exp ? ` +${exp} 经验` : ""} ｜ 连续 ${days} 天`;
     }
@@ -399,6 +406,28 @@ function num(v) {
     return isNaN(n) ? `${v}` : n.toFixed(2);
 }
 //每日签到金币任务进度
+//今日是否已签到：字段名各版本不一样，按关键词扫布尔值；都没命中返回 false
+function signedToday(data) {
+    const flat = flattenObj(data || {});
+    for (const [k, v] of Object.entries(flat)) {
+        if (!/sign|qiandao/.test(k)) continue;
+        if (!/today|daily|current|status|^is|signed/.test(k)) continue;
+        const s = `${v}`.toLowerCase();
+        if (v === true || v === 1 || s === "true" || s === "y" || /^(signed|signed_in|yes)$/.test(s)) return true;
+    }
+    return false;
+}
+
+//连续签到天数，几个常见字段名都试
+function signDays(data) {
+    const flat = flattenObj(data || {});
+    for (const k of ["cumulativedays", "continuoussignindays", "continuitydays", "signdays", "signindays", "signcount", "continuity"]) {
+        const n = Number(flat[k]);
+        if (!isNaN(n) && n > 0) return n;
+    }
+    return 0;
+}
+
 function signTaskLine(d) {
     const task = (d.signInTaskList || [])[0];
     if (!task) return "";
