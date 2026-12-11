@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.2.0
+歪麦霸王餐 · v1.3.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.0  2026-12-11  签到后补一条会员状态：等级、到期日、剩余天数
 v1.2.0  2026-12-11  仅 response 规则抓凭证，openid 做主键，通知展示 openid 脱敏；解析失败给出可见提示
 v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币通知
 
@@ -93,6 +94,17 @@ class UserInfo {
         DoubleLog(`金币 ${num(d.availableGold)} ｜ 起兑 ${num(d.minimumExchangeNum)}`);
         const task = signTaskLine(d);
         if (task) DoubleLog(task);
+        const vip = memberLine(await this.member());
+        if (vip) DoubleLog(vip);
+    }
+    //会员状态：查不到不影响签到结果
+    async member() {
+        try {
+            return (await this.fetch(`/bwc/member/info`))?.data || {};
+        } catch (e) {
+            debug(e?.message || e, "member");
+            return {};
+        }
     }
 }
 
@@ -374,6 +386,87 @@ function signTaskLine(d) {
     const tier = (task.continuousRewardTiers || []).find(e => !e.claimed && e.days > days);
     if (tier) parts.push(`再签 ${tier.days - days} 天得 ${tier.awardNumber} 金币`);
     return parts.join(" ｜ ");
+}
+
+//会员状态：接口字段名不固定，按关键字挑到期时间，取不到就不显示，不硬凑
+function memberLine(m) {
+    if (!m || typeof m !== "object") return "";
+    const flat = flattenObj(m);
+    const level = pickLevel(flat);
+    const expire = pickExpire(flat);
+    const days = pickDays(flat);
+    const parts = [];
+    if (level) parts.push(`会员 ${level}`);
+    if (expire) {
+        const left = Math.ceil((expire - Date.now()) / 86400000);
+        parts.push(`${fmtDate(expire)} 到期`);
+        parts.push(left > 0 ? `剩 ${left} 天` : "已过期");
+    } else if (days !== null) {
+        parts.push(days > 0 ? `剩 ${days} 天` : "已过期");
+    }
+    return parts.join(" ｜ ");
+}
+
+//嵌套对象摊平成 小写键 → 值，只留标量
+function flattenObj(obj, out = {}, depth = 0) {
+    if (!obj || typeof obj !== "object" || depth > 3) return out;
+    for (const [k, v] of Object.entries(obj)) {
+        const key = `${k}`.toLowerCase();
+        if (v && typeof v === "object") flattenObj(v, out, depth + 1);
+        else if (out[key] === undefined) out[key] = v;
+    }
+    return out;
+}
+
+function pickLevel(map) {
+    const keys = ["levelname", "memberlevel", "viplevelname", "vipname", "leveltext", "gradename", "viplevel"];
+    for (const k of keys) {
+        const v = `${map[k] ?? ""}`.trim();
+        if (v && !/^\d+$/.test(v)) return v;
+    }
+    return "";
+}
+
+//优先带 vip/member 字样的到期字段，再退到通用到期字段
+function pickExpire(map) {
+    const scan = re => {
+        let best = null;
+        for (const [k, v] of Object.entries(map)) {
+            if (!re.test(k)) continue;
+            const t = toTime(v);
+            if (t && (!best || t > best)) best = t;
+        }
+        return best;
+    };
+    return scan(/(vip|member).*(expire|end|deadline|valid|invalid|overtime)|(expire|endtime|enddate|deadline|validtime|overtime).*(vip|member)/)
+        || scan(/expire|endtime|enddate|deadline|invalid|validtime|overtime/);
+}
+
+function pickDays(map) {
+    for (const [k, v] of Object.entries(map)) {
+        if (!/(remain|residue|surplus|left).*day|day.*(remain|residue|left)/.test(k)) continue;
+        const n = Number(v);
+        if (!isNaN(n) && n >= 0) return n;
+    }
+    return null;
+}
+
+//毫秒/秒时间戳、带年份的日期串才认；纯数字短值（如等级 3）不当时间
+function toTime(v) {
+    if (v === undefined || v === null || `${v}`.trim() === "") return null;
+    const s = `${v}`.trim();
+    const inRange = ms => (ms > 946684800000 && ms < 4102444800000 ? ms : null);
+    if (/^\d{13}$/.test(s)) return inRange(Number(s));
+    if (/^\d{10}$/.test(s)) return inRange(Number(s) * 1000);
+    if (!/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(s)) return null;
+    const t = new Date(s.replace(/-/g, "/")).getTime();
+    return isNaN(t) ? null : inRange(t);
+}
+
+function fmtDate(ms) {
+    const d = new Date(ms);
+    const pad = n => `${n}`.padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 function DoubleLog(...t) {
     $.log(...t);
