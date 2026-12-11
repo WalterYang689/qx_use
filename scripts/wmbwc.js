@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.7
+歪麦霸王餐 · v1.3.8
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.8  2026-12-11  UID 标识改为前后截取脱敏（前4+****+后4），不再完整展示
 v1.3.7  2026-12-11  消息类接口不带账号时空库静默跳过，不再抛错弹通知；资产叫法对齐页面（可提现麦粒/金币）
 v1.3.6  2026-12-11  签到通知补齐资产项：可提现/总余额/邀请/结算/当月返现/提现次数；金币接口对齐实证 gold/summary，展示可兑金币与起兑门槛
 v1.3.5  2026-12-11  按新抓包修正凭证提取：手机号/UID 取自请求体，老失效接口响应不再解析；清空历史占位名，标识落到手机号或 UID
@@ -510,12 +511,12 @@ async function saveCredential() {
 
 /* ------------------------------ 工具 ------------------------------ */
 
-//账户标识：手机号(脱敏) → 昵称/username → UID(完整)，任一非空即用；都没有才兜底账号N
+//账户标识：手机号(脱敏) → 昵称/username → UID(前后截取脱敏)，任一非空即用；都没有才兜底账号N
 function accountName(user) {
     const phone = maskPhone(user.mobile);
     if (phone) return phone;
     if (user.userName && !/^账号\d+$/.test(user.userName)) return user.userName;
-    if (user.userId) return String(user.userId);
+    if (user.userId) return maskUid(user.userId);
     return user.userName || `账号${user.index || 1}`;
 }
 
@@ -523,6 +524,13 @@ function maskPhone(phone) {
     const s = String(phone || "");
     if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
     return s;
+}
+
+//UID 脱敏：前 4 位 + **** + 后 4 位
+function maskUid(uid) {
+    const s = String(uid || "");
+    if (s.length <= 8) return s;
+    return `${s.slice(0, 4)}****${s.slice(-4)}`;
 }
 
 //同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，占位名视为空
