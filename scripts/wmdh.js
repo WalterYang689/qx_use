@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.2.6
+歪麦霸王餐兑换 · v1.2.7
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.2.7  2026-12-11  会员状态改为实时调用户信息接口，凭证里的到期日只作兜底
 v1.2.6  2026-12-11  会员到期改取凭证里留存的 vipEndDate，等级回退到会员信息接口
 v1.2.5  2026-12-11  兑换后补一条会员状态：等级、到期日、剩余天数
 v1.2.4  2026-12-11  结果直接返回服务端 msg，不再自行拼接权益文案与原因说明
@@ -37,6 +38,14 @@ const RSA_PRI = "MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAJcDOP6tHa3CyPB
 
 const DEFAULT_CODE = "歪麦周三霸王日";
 
+//用户信息走 H5 那套签名，能直接拿到会员到期时间，不用等抓凭证
+const UserInfoApi = {
+    url: "https://wmapp-api.waimaimingtang.com/api/api/v2/user/api_user_info_one",
+    signKey: "asdf545asdf4545d",
+    h5Key: "jnd674751fh6fkgu",
+    appVersion: "1.1.175"
+};
+
 /* ------------------------------ 运行态 ------------------------------ */
 
 const ctx = {
@@ -55,7 +64,7 @@ async function run(users) {
             const line = await user.exchange();
             if (`${line}`.includes("✅")) ctx.success++;
             emit(`[${accountName(user)}] ${line}`);
-            const vip = memberLine(user, await user.member());
+            const vip = memberLine(user, await user.member(), await user.userInfo());
             if (vip) emit(vip);
         } catch (e) {
             emit(`[${accountName(user)}] ⛔️ ${e?.message || e}`);
@@ -121,6 +130,16 @@ class UserInfo {
         if (msg && !/^(success|ok|成功)$/i.test(msg)) return `✅ ${msg}`;
         const data = normalizeData(pickData(res));
         return hasReward(data) ? exchangeRewardLine(data) : "✅ 兑换成功";
+    }
+
+    //实时用户信息（含会员到期），失败返回空对象
+    async userInfo() {
+        try {
+            return await fetchUserInfo(this);
+        } catch (e) {
+            debugLog("userInfo", e?.message || e);
+            return {};
+        }
     }
 
     //会员状态：查不到不影响兑换结果
@@ -204,6 +223,40 @@ function unwrap(value) {
         cur = next;
     }
     return cur;
+}
+
+/* ------------------------------ 用户信息 ------------------------------ */
+
+//H5 签名：规则取自 App H5 前端，timestamp+nonce 用固定密钥 AES，响应里的 data 用 H5 固定密钥解
+async function fetchUserInfo(user) {
+    const ts = `${Date.now()}`;
+    let nonce = "";
+    for (let i = 0; i < 16; i++) nonce += Math.floor(9 * Math.random());
+    const sign = B64.encode(Aes.encrypt(Text.utf8(ts + nonce), UserInfoApi.signKey));
+    const body = JSON.stringify({ json: B64.encode(Aes.encrypt(Text.utf8("{}"), UserInfoApi.h5Key)) });
+    const res = await rawRequest({
+        method: "POST",
+        url: UserInfoApi.url,
+        headers: {
+            "content-type": "application/json;charset=UTF-8",
+            "accept": "*/*",
+            "application": "h5",
+            "token": user.token,
+            "nonce": nonce,
+            "timestamp": ts,
+            "sign": sign,
+            "apiversion": "1",
+            "appversion": UserInfoApi.appVersion,
+            "waimai-accept-encoding": "gzip",
+            "city": encodeURIComponent(user.city || "信阳市")
+        },
+        body
+    });
+    let outer = parseJson(responseText(res));
+    if (!outer) outer = parseJson(Text.fromUtf8(B64.decode(responseText(res))));
+    const info = parseJson(Aes.decrypt(outer?.data || "", UserInfoApi.h5Key));
+    if (!info) throw new Error(`用户信息解析失败（${outer?.code ?? ""}${outer?.msg ? ` ${outer.msg}` : ""}）`);
+    return info;
 }
 
 /* ------------------------------ 奖励文案 ------------------------------ */
@@ -529,10 +582,10 @@ function debugLog(tag, payload) {
 /* ------------------------------ 工具 ------------------------------ */
 
 //会员状态：接口字段名不固定，按关键字挑到期时间，取不到就不显示，不硬凑
-function memberLine(user, info) {
+function memberLine(user, info, live) {
     const flat = flattenObj(info || {});
     const level = pickLevel(flat);
-    const expire = pickExpire(flat) || toTime(user && user.vipEnd);
+    const expire = toTime(live && (live.vipEndDate || live.vipEnd)) || pickExpire(flat) || toTime(user && user.vipEnd);
     const days = pickDays(flat);
     const parts = [];
     if (level) parts.push(`会员 ${level}`);

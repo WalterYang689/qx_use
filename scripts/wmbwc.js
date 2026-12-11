@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.1
+歪麦霸王餐 · v1.3.2
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.2  2026-12-11  会员状态改为每次任务实时调用户信息接口，抓凭证时的快照只作兜底
 v1.3.1  2026-12-11  会员到期改取用户信息接口的 vipEndDate，抓凭证时一并留存；等级回退到会员信息接口
 v1.3.0  2026-12-11  签到后补一条会员状态：等级、到期日、剩余天数
 v1.2.0  2026-12-11  仅 response 规则抓凭证，openid 做主键，通知展示 openid 脱敏；解析失败给出可见提示
@@ -21,6 +22,13 @@ $.is_debug = ($.isNode() ? process.env.IS_DEDUG : $.getdata('is_debug')) || 'fal
 const ApiBase = "https://wmapp-api-v2.waimaimingtang.com/api";
 const H5Key = "jnd674751fh6fkgu";
 const AppVersion = "1.1.223";
+
+//用户信息走 H5 那套签名，能直接拿到会员到期时间，不用等抓凭证
+const UserInfoApi = {
+    url: "https://wmapp-api.waimaimingtang.com/api/api/v2/user/api_user_info_one",
+    signKey: "asdf545asdf4545d",
+    appVersion: "1.1.175"
+};
 let Keys = null;
 
 //------------------------------------------
@@ -98,8 +106,17 @@ class UserInfo {
         DoubleLog(`金币 ${num(d.availableGold)} ｜ 起兑 ${num(d.minimumExchangeNum)}`);
         const task = signTaskLine(d);
         if (task) DoubleLog(task);
-        const vip = memberLine(this, await this.member());
+        const vip = memberLine(this, await this.member(), await this.userInfo());
         if (vip) DoubleLog(vip);
+    }
+    //实时用户信息（含会员到期），失败返回空对象
+    async userInfo() {
+        try {
+            return await fetchUserInfo(this);
+        } catch (e) {
+            debug(e?.message || e, "userInfo");
+            return {};
+        }
     }
     //会员状态：查不到不影响签到结果
     async member() {
@@ -393,10 +410,10 @@ function signTaskLine(d) {
 }
 
 //会员状态：接口字段名不固定，按关键字挑到期时间，取不到就不显示，不硬凑
-function memberLine(user, info) {
+function memberLine(user, info, live) {
     const flat = flattenObj(info || {});
     const level = pickLevel(flat);
-    const expire = pickExpire(flat) || toTime(user && user.vipEnd);
+    const expire = toTime(live && (live.vipEndDate || live.vipEnd)) || pickExpire(flat) || toTime(user && user.vipEnd);
     const days = pickDays(flat);
     const parts = [];
     if (level) parts.push(`会员 ${level}`);
@@ -481,6 +498,37 @@ function debug(t, tag) {
 function sendMsg(msg) {
     if (!msg) return;
     $.msg($.name, $.title, msg);
+}
+
+//用户信息：签名规则取自 App H5 前端，timestamp+nonce 用固定密钥 AES，body 用 H5 固定密钥加密
+async function fetchUserInfo(user) {
+    const ts = `${Date.now()}`;
+    let nonce = "";
+    for (let i = 0; i < 16; i++) nonce += Math.floor(9 * Math.random());
+    const sign = BytesToB64(AesEncrypt(Utf8Bytes(ts + nonce), UserInfoApi.signKey));
+    const body = JSON.stringify({ json: BytesToB64(AesEncrypt(Utf8Bytes("{}"), H5Key)) });
+    const res = await RawRequest({
+        method: "POST",
+        url: UserInfoApi.url,
+        headers: {
+            "content-type": "application/json;charset=UTF-8",
+            "accept": "*/*",
+            "application": "h5",
+            "token": user.token,
+            "nonce": nonce,
+            "timestamp": ts,
+            "sign": sign,
+            "apiversion": "1",
+            "appversion": UserInfoApi.appVersion,
+            "waimai-accept-encoding": "gzip",
+            "city": encodeURIComponent(user.city || "信阳市")
+        },
+        body
+    });
+    const obj = BodyObj(RawBody(res));
+    const info = $.toObj(AesDecrypt(obj?.data || "", H5Key));
+    if (!info) throw new Error(`用户信息解析失败（${obj?.code ?? ""}${obj?.msg ? ` ${obj.msg}` : ""}）`);
+    return info;
 }
 
 /* ------------------------------ 抓凭证 ------------------------------ */
