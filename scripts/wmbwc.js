@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v2.0.1
+歪麦霸王餐 · v2.0.2
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v2.0.2  2026-12-11  签到双通道：旧签到接口优先，失败回落 App 签到活动（cps_signin），不再因接口变动直接报错
 v2.0.1  2026-12-11  签到逻辑维持原状，只保留抓凭证与加密层的修复
 v2.0.0  2026-12-11  按新抓包重写加密层：响应双层 base64 + AES-256 字节密钥，三种响应体自动识别；抓凭证兼容 x-ios-device-id 与余额路径 uid；签到按 cps_signin 活动接口走，旧接口兜底
 v1.6.0  2026-12-11  带 token 但解不出账号的请求也建号（不再静默丢弃），签到可用；缺 uid 时跳过余额查询
@@ -33,7 +34,7 @@ v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到
 使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
 */
 const $ = new Env("歪麦霸王餐");
-const Ver = "2.0.1";
+const Ver = "2.0.2";
 const CkName = "wmbwc_data";
 const DiagName = "wmbwc_diag";     //抓凭证诊断的节流记录
 const NotifyName = "wmbwc_notify";  //凭证通知的节流记录
@@ -51,6 +52,9 @@ const App = {
 const Api = {
     signStatus: "/bwc/sign-in/status",
     signIn: "/bwc/sign-in/sign",
+    cpsInfo: "/bwc/waimaimt-web-bwc/activity/cps_signin/info",   //App 签到活动
+    cpsSign: "/bwc/waimaimt-web-bwc/activity/cps_signin/sign",
+    cpsSignAlt: "/bwc/waimaimt-web-bwc/activity/cps_signin/doSign",
     earningSummary: "/bwc/waimaimt-web-bwc/user/task/earning/gold/summary",
     userCredit: "/api/api/v2/user/userCreditScore",
     balance: userId => `/fission/account/balance/${userId}`
@@ -131,16 +135,39 @@ class UserInfo {
         try { return await this.call(path, payload); } catch (e) { debugLog(path.split("/").pop(), `${e?.message || e}`); return null; }
     }
 
-    //签到接口沿用原逻辑，实测可用，不动
+    //签到：先走线上一直在用的签到接口，它不可用时再走 App 里的签到活动，两边都覆盖
     async sign() {
-        const before = (await this.call(Api.signStatus))?.data || {};
-        if (before.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${before.cumulativeDays ?? 0} 天`;
+        const before = (await this.maybe(Api.signStatus))?.data;
+        if (before?.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${before.cumulativeDays ?? 0} 天`;
 
-        const res = await this.call(Api.signIn);
-        const after = (await this.call(Api.signStatus))?.data || {};
-        const days = after.cumulativeDays ?? before.cumulativeDays ?? 0;
-        const exp = res?.data?.expGained;
-        return `✅ 签到成功${exp ? ` +${exp} 经验` : ""} ｜ 连续 ${days} 天`;
+        const res = await this.maybe(Api.signIn);
+        if (res && (!res.code || res.code === 200)) {
+            const after = (await this.maybe(Api.signStatus))?.data;
+            const days = after?.cumulativeDays ?? before?.cumulativeDays ?? 0;
+            const exp = res?.data?.expGained;
+            return `✅ 签到成功${exp ? ` +${exp} 经验` : ""}${days ? ` ｜ 连续 ${days} 天` : ""}`;
+        }
+
+        return await this.signByActivity(res);
+    }
+
+    //签到活动：活动没开就说明原因，开了就领，两种领取路径依次试
+    async signByActivity(failed) {
+        const info = (await this.maybe(Api.cpsInfo))?.data;
+        if (!info) throw new Error(failed?.msg || "签到接口没有返回内容，稍后再试");
+
+        const signed = info.signed === true || info.todaySigned === true || info.isSign === true || info.signStatus === 1;
+        if (signed) return `✨ 今日已签到${info.continuousDays ? ` ｜ 连续 ${info.continuousDays} 天` : ""}`;
+
+        if (info.show === false && !info.activityId) return "今日没有可参与的签到活动";
+
+        for (const path of [Api.cpsSign, Api.cpsSignAlt]) {
+            const got = await this.maybe(path);
+            if (got && (!got.code || got.code === 200)) {
+                return `✅ 签到成功${got.data?.rewardDesc ? ` ｜ ${got.data.rewardDesc}` : ""}`;
+            }
+        }
+        throw new Error("签到活动接口没有可用入口，App 里手动签一次看看");
     }
 
     //签到结果 + 金币 + 余额，一个账号一段

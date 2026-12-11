@@ -5,12 +5,13 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-11
-#!version= 2.0.1
+#!version= 2.0.2
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 #
 # 更新说明
+# 2.0.2  2026-12-11  签到双通道：旧接口失败自动回落 App 签到活动，接口变动不再直接报错
 # 2.0.1  2026-12-11  埋点域名彻底静默、同账号只提示一次，避免抓凭证通知刷屏
 # 2.0.0  2026-12-11  脚本改回 raw 源并带版本号：jsDelivr 一直缓存 1.4.4 旧脚本，这是抓不到的主因；MITM 加显式域名
 # 1.6.0  2026-12-11  带 token 即可保存凭证（待补全），修复 App 接口请求被静默丢弃
@@ -50,16 +51,16 @@ exchange_code = input,"",tag=兑换口令,desc=周三兑换口令，口令变化
 [Script]
 
 # 抓取账号：打开 App →「我的」页面，抓完可把「获取CK」关掉；域名内全量匹配，静态资源由脚本静默
-request if ${url} ~= /waimaimingtang\.com/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js?v=2.0.1") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30
+request if ${url} ~= /waimaimingtang\.com/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js?v=2.0.2") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30
 
 # 自检：手动运行，只读存储，用来判断插件和脚本有没有正常加载
 generic then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc-check.js?v=1.0.3") with tag="歪麦自检", timeout=30
 
 # 每日自动签到
-cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js?v=2.0.1") with enable=${task_enable}, tag="歪麦签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=300
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js?v=2.0.2") with enable=${task_enable}, tag="歪麦签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=300
 
 # 每周三口令兑换（独立脚本 wmdh.js）
-cron ${exchange_cron} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmdh.js?v=2.0.1", {${exchange_code}}) with enable=${exchange_enable}, tag="歪麦兑换", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=120
+cron ${exchange_cron} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmdh.js?v=2.0.2", {${exchange_code}}) with enable=${exchange_enable}, tag="歪麦兑换", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=120
 
 [MITM]
 
