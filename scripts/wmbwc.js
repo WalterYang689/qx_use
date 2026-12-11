@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.4
+歪麦霸王餐 · v1.3.5
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.5  2026-12-11  按新抓包修正凭证提取：手机号/UID 取自请求体，老失效接口响应不再解析；清空历史占位名，标识落到手机号或 UID
 v1.3.4  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
 v1.3.3  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
 v1.3.2  2026-12-11  加固凭证去重：过滤无凭证脏记录、空 ID 归一，单账号兜底覆盖，更新时沿用旧编号名
@@ -73,7 +74,7 @@ class UserInfo {
         this.userId = raw.userId || "";
         this.mobile = raw.mobile || "";
         this.city = raw.city || "";
-        this.userName = raw.userName || `账号${index}`;
+        this.userName = raw.userName || "";
         this.deviceId = raw.deviceId || uuid();
     }
 
@@ -484,38 +485,38 @@ async function saveCredential() {
     if (!header["token"]) throw new Error("这次没拿到凭证，进「我的」页面再刷一次");
 
     const params = parseJson(Aes.decrypt(bodyObject($request?.body).json || "", App.h5Key)) || {};
-    const resBody = bodyObject(typeof $response !== "undefined" ? $response?.body : "");
-    const info = parseJson(Aes.decrypt(resBody.data || "", App.h5Key)) || {};
-    if (!params.userId) throw new Error("凭证里没读到账号，进「我的」页面再刷一次");
-
     const uid = String(params.userId || "");
-    const byId = ctx.saved.find(e => String(e.userId || "") === uid);
-    const old = byId || (ctx.saved.length === 1 ? ctx.saved[0] : null);
-    const isUpdate = !!old;
-    //单账号占位名重置为账号1；多账号且 ID 命中时沿用旧编号名，避免串号
-    const fallbackName = (byId && ctx.saved.length > 1)
-        ? (old?.userName && /^账号\d+$/.test(old.userName) ? old.userName : `账号${ctx.saved.length + 1}`)
-        : "账号1";
+    if (!uid && !ctx.saved.length) throw new Error("凭证里没读到账号，进「我的」页面再刷一次");
 
-    const next = {
-        userId: params.userId,
-        token: header["token"],
-        city: params.city || "信阳市",
-        mobile: info?.phoneNumber || "",
-        userName: `${info?.nickName || ""}`.trim() || info?.phoneNumber || fallbackName,
-        deviceId: header["x-device-id"] || uuid()
-    };
+    const byId = ctx.saved.find(e => String(e.userId || "") === uid);
+    const byToken = ctx.saved.find(e => e.token === header["token"]);
+    const old = byId || byToken || (ctx.saved.length === 1 ? ctx.saved[0] : null);
+    const before = old ? { userId: old.userId || "", mobile: old.mobile || "" } : null;
+
+    //服务端不下发昵称；本次拿到的字段覆盖，没拿到的保留旧值，占位名不入库
+    const next = old ? { ...old } : {};
+    next.token = header["token"];
+    next.deviceId = header["x-device-id"] || next.deviceId || uuid();
+    if (uid) next.userId = uid;
+    const city = params.city || decodeURIComponent(header["city"] || "") || next.city || "信阳市";
+    next.city = city;
+    if (params.phoneNumber) next.mobile = String(params.phoneNumber);
+    next.userName = "";
 
     if (old) Object.assign(old, next);
     else ctx.saved.push(next);
     $.setjson(ctx.saved, CkName);
+
+    //仅新账号或本次补齐了手机号/UID 才通知，token 刷新静默保存
+    const grew = !before || (!before.mobile && next.mobile) || (!before.userId && next.userId);
+    if (!grew) return;
 
     const tip = [
         `账号 ${accountName(next)}`,
         ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
         "可关闭「获取CK」"
     ].filter(Boolean).join(" ｜ ");
-    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+    $.msg($.name, before ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
 }
 
 /* ------------------------------ 工具 ------------------------------ */
@@ -535,7 +536,7 @@ function maskPhone(phone) {
     return s;
 }
 
-//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，用户名优先保留真实昵称
+//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，占位名视为空
 function dedupeById(list) {
     const out = [];
     for (const item of list || []) {
@@ -543,12 +544,18 @@ function dedupeById(list) {
         if (!item.token) continue;
         const uid = String(item.userId || "");
         const hit = out.findIndex(e => String(e.userId || "") === uid);
-        if (hit < 0) { out.push(item); continue; }
+        if (hit < 0) { item.userName = cleanName(item.userName); out.push(item); continue; }
         const prev = out[hit];
-        const name = !/^账号\d+$/.test(`${prev.userName || ""}`) ? prev.userName : item.userName;
-        out[hit] = { ...prev, ...item, userName: name || item.userName };
+        const merged = { ...prev, ...item };
+        merged.userName = cleanName(prev.userName) || cleanName(item.userName);
+        out[hit] = merged;
     }
     return out;
+}
+
+function cleanName(name) {
+    const s = `${name || ""}`.trim();
+    return /^账号\d+$/.test(s) ? "" : s;
 }
 
 function parseJson(text) {

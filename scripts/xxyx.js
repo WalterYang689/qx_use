@@ -1,9 +1,10 @@
 /*
-晓晓优选签到 · v1.0.13
+晓晓优选签到 · v1.0.14
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.0.14  2026-12-11  对齐凭证清洗：占位名视为空，标识落到手机号或 UID，不再写入历史「账号N」
 v1.0.13  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
 v1.0.12  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
 v1.0.11  2026-12-11  加固凭证去重：过滤无凭证脏记录、空 ID 归一，单账号兜底覆盖，更新时沿用旧编号名
@@ -78,7 +79,7 @@ class UserInfo {
         this.token = raw.token || raw;
         this.userId = raw.userId || "";
         this.mobile = raw.mobile || "";
-        this.userName = raw.userName || `账号${index}`;
+        this.userName = raw.userName || "";
         this.ckStatus = true;
     }
 
@@ -336,16 +337,13 @@ async function saveCredential() {
     const byId = ctx.saved.find(e => String(e.userId || "") === uid);
     const old = byId || (ctx.saved.length === 1 ? ctx.saved[0] : null);
     const isUpdate = !!old;
-    //单账号占位名重置为账号1；多账号且 ID 命中时沿用旧编号名，避免串号
-    const fallbackName = (byId && ctx.saved.length > 1)
-        ? (old?.userName && /^账号\d+$/.test(old.userName) ? old.userName : `账号${ctx.saved.length + 1}`)
-        : "账号1";
 
+    //服务端不下发昵称，占位名不入库，标识由手机号/UID 兜底
     const next = {
         userId: body?.data?.identityId || "",
         token: header["xx-token"],
         mobile: body?.data?.mobile || "",
-        userName: body?.data?.mobile || fallbackName
+        userName: ""
     };
 
     if (old) Object.assign(old, next);
@@ -377,7 +375,7 @@ function maskPhone(phone) {
     return s;
 }
 
-//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，用户名优先保留真实昵称
+//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，占位名视为空
 function dedupeById(list) {
     const out = [];
     for (const item of list || []) {
@@ -385,12 +383,18 @@ function dedupeById(list) {
         if (!item.token) continue;
         const uid = String(item.userId || "");
         const hit = out.findIndex(e => String(e.userId || "") === uid);
-        if (hit < 0) { out.push(item); continue; }
+        if (hit < 0) { item.userName = cleanName(item.userName); out.push(item); continue; }
         const prev = out[hit];
-        const name = !/^账号\d+$/.test(`${prev.userName || ""}`) ? prev.userName : item.userName;
-        out[hit] = { ...prev, ...item, userName: name || item.userName };
+        const merged = { ...prev, ...item };
+        merged.userName = cleanName(prev.userName) || cleanName(item.userName);
+        out[hit] = merged;
     }
     return out;
+}
+
+function cleanName(name) {
+    const s = `${name || ""}`.trim();
+    return /^账号\d+$/.test(s) ? "" : s;
 }
 
 function parseJson(text) {

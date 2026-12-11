@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.1.4
+歪麦霸王餐兑换 · v1.1.5
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.5  2026-12-11  对齐凭证清洗：占位名视为空，标识落到手机号或 UID
 v1.1.4  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
 v1.1.3  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
 v1.1.2  2026-12-11  凭证去重对齐：过滤无凭证脏记录，空 ID 归一
@@ -67,7 +68,7 @@ class UserInfo {
         this.userId = raw.userId || "";
         this.mobile = raw.mobile || "";
         this.city = raw.city || "";
-        this.userName = raw.userName || `账号${index}`;
+        this.userName = raw.userName || "";
         this.deviceId = raw.deviceId || uuid();
     }
 
@@ -474,7 +475,7 @@ function maskPhone(phone) {
     return s;
 }
 
-//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，用户名优先保留真实昵称
+//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，占位名视为空
 function dedupeById(list) {
     const out = [];
     for (const item of list || []) {
@@ -482,12 +483,18 @@ function dedupeById(list) {
         if (!item.token) continue;
         const uid = String(item.userId || "");
         const hit = out.findIndex(e => String(e.userId || "") === uid);
-        if (hit < 0) { out.push(item); continue; }
+        if (hit < 0) { item.userName = cleanName(item.userName); out.push(item); continue; }
         const prev = out[hit];
-        const name = !/^账号\d+$/.test(`${prev.userName || ""}`) ? prev.userName : item.userName;
-        out[hit] = { ...prev, ...item, userName: name || item.userName };
+        const merged = { ...prev, ...item };
+        merged.userName = cleanName(prev.userName) || cleanName(item.userName);
+        out[hit] = merged;
     }
     return out;
+}
+
+function cleanName(name) {
+    const s = `${name || ""}`.trim();
+    return /^账号\d+$/.test(s) ? "" : s;
 }
 
 function parseJson(text) {
