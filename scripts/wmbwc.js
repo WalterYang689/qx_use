@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.4.3
+歪麦霸王餐 · v1.4.4
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.4.4  2026-12-12  去掉起兑金额，通知补图标：账号、签到、金币、会员、到期分行更清晰
 v1.4.3  2026-12-12  通知改成一字段一行：签到、连续天数、金币、起兑、会员、到期分开写，多账号之间空行分隔
 v1.4.2  2026-12-12  会员信息改按 App 报文调用（application: app、body 带 userId），抓凭证时顺带存 userId
 v1.4.1  2026-12-12  签到后顺带领累计签到奖励（7/14/21/28 天档），领到才提示
@@ -47,12 +48,12 @@ async function main() {
             $.succCount++;
         } catch (e) {
             if ($.notifyMsg.length) DoubleLog("");
-            DoubleLog(`[${accountName(user)}]`);
+            DoubleLog(`👤 [${accountName(user)}]`);
             DoubleLog(`⛔️ 签到失败：${e.message || e}`);
         }
     }
     const failCount = $.userList.length - $.succCount;
-    $.title = `共 ${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个` + (failCount ? ` ｜ 失败 ${failCount} 个` : "");
+    $.title = `📊 共 ${$.userList.length} 个账号 ｜ ✅ 成功 ${$.succCount} 个` + (failCount ? ` ｜ ❌ 失败 ${failCount} 个` : "");
     await sendMsg($.notifyMsg.join("\n"));
 }
 
@@ -104,7 +105,7 @@ class UserInfo {
         const item = todaySlot(task);
         if (isSlotSigned(item)) {
             await this.claimTiers();
-            return ["✨ 今日已签到"].concat(days > 0 ? [`🔥 连续签到：${days} 天`] : []);
+            return ["✨ 签到状态：今日已签到"].concat(days > 0 ? [`🔥 连续签到：${days} 天`] : []);
         }
         if (!item) throw new Error("签到任务里没有今天的档位，稍后再试");
         const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
@@ -116,7 +117,7 @@ class UserInfo {
         const code = `${res?.code ?? ""}`;
         if (code === "4302") {
             await this.claimTiers();
-            return ["✨ 今日已签到"].concat(days > 0 ? [`🔥 连续签到：${days} 天`] : []);
+            return ["✨ 签到状态：今日已签到"].concat(days > 0 ? [`🔥 连续签到：${days} 天`] : []);
         }
         if (code !== "200") throw new Error(`${res?.msg ?? ""}`.trim() || `签到失败（${code || "无返回"}）`);
         //领完再查一次，确认状态和天数
@@ -130,7 +131,7 @@ class UserInfo {
         }
         const got = `${res?.data?.rewardValue ?? ""}`.trim();
         const boost = `${res?.data?.boostRewardValue ?? ""}`.trim();
-        const lines = [`✅ 签到成功${got ? `：+${got} 金币` : ""}`];
+        const lines = [`🎉 签到成功${got ? `：+${got} 金币` : ""}`];
         if (boost && boost !== "0") lines.push(`🎁 连续加成：+${boost} 金币`);
         if (daysAfter > 0) lines.push(`🔥 连续签到：${daysAfter} 天`);
         await this.claimTiers();
@@ -173,11 +174,10 @@ class UserInfo {
         const d = earn?.data || {};
 
         if ($.notifyMsg.length) DoubleLog("");
-        DoubleLog(`[${accountName(this)}]`);
+        DoubleLog(`👤 [${accountName(this)}]`);
         for (const line of [].concat(signLines || [])) DoubleLog(line);
         for (const line of this.rewardLines || []) DoubleLog(line);
-        DoubleLog(`🪙 金币：${num(d.availableGold)}`);
-        if (d.minimumExchangeNum !== undefined) DoubleLog(`🎯 起兑：${num(d.minimumExchangeNum)}`);
+        DoubleLog(`🪙 金币余额：${num(d.availableGold)}`);
         const task = signTaskLine(d);
         if (task) DoubleLog(task);
         for (const line of memberLines(this, await this.member(), await this.userInfo())) DoubleLog(line);
@@ -509,17 +509,17 @@ function memberLines(user, info, live) {
     const days = pickDays(flat);
     const lines = [`👑 会员：${name || "未查到"}`];
     if (!expire) {
-        if (days !== null) lines.push(days > 0 ? `⏳ 剩余：${days} 天` : "⏳ 状态：已过期");
+        if (days !== null) lines.push(days > 0 ? `⏳ 当前状态：剩余 ${days} 天` : "⏳ 当前状态：已过期");
         return lines;
     }
     const left = Math.ceil((expire - Date.now()) / 86400000);
     if (left > 0) {
-        lines.push(`⏳ 到期：${fmtDateTime(expire)}`);
-        lines.push(`📅 剩余：${left} 天`);
+        lines.push(`⏳ 到期时间：${fmtDateTime(expire)}`);
+        lines.push(`📅 当前状态：剩余 ${left} 天`);
     } else {
         const over = Math.floor((Date.now() - expire) / 86400000);
-        lines.push(`⏳ 到期：${fmtDateTime(expire)}`);
-        lines.push(`📅 状态：已过期${over > 0 ? ` ${over} 天` : ""}`);
+        lines.push(`⏳ 到期时间：${fmtDateTime(expire)}`);
+        lines.push(`📅 当前状态：已过期${over > 0 ? ` ${over} 天` : ""}`);
     }
     return lines;
 }

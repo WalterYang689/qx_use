@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.3.1
+歪麦霸王餐兑换 · v1.3.2
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.3.2  2026-12-12  通知补图标与统一措辞：账号、兑换结果、会员、到期分行展示
 v1.3.1  2026-12-12  通知顶部显示本次兑换口令，结果、会员、到期分行展示，多账号空行分隔
 v1.3.0  2026-12-12 兑换后会员信息改按 App 报文实时查询，老凭证缺 userId 时提示重抓；兑换结果以服务端 msg 为准不误报成功
 v1.2.9  2026-12-12  没有兑换内容一律不报成功；空响应、乱码响应按失败提示，不再被当成成功
@@ -76,18 +77,18 @@ async function run(users) {
             const r = await user.exchange(code);
             r.ok ? ctx.success++ : fail++;
             emit("");
-            emit(`[${accountName(user)}]`);
-            emit(`📩 兑换结果：${stripIcon(r.text)}`);
+            emit(`👤 [${accountName(user)}]`);
+            emit(`🎯 兑换结果：${stripIcon(r.text)}`);
             for (const line of memberLines(user, await user.member(), await user.userInfo())) emit(line);
         } catch (e) {
             fail++;
             emit("");
-            emit(`[${accountName(user)}]`);
+            emit(`👤 [${accountName(user)}]`);
             emit(`⛔️ 兑换失败：${e?.message || e}`);
         }
         await $.wait(2000 + Math.random() * 3000);
     }
-    const summary = `🔑 口令：${code}　共 ${users.length} 个账号 ｜ 成功 ${ctx.success} 个` + (fail ? ` ｜ 失败 ${fail} 个` : "");
+    const summary = `🔑 口令：${code}　📊 共 ${users.length} 个账号 ｜ ✅ 成功 ${ctx.success} 个` + (fail ? ` ｜ ❌ 失败 ${fail} 个` : "");
     $.msg($.name, summary, ctx.lines.join("\n"));
 }
 
@@ -658,15 +659,15 @@ function memberLines(user, info, live) {
     const days = pickDays(flat);
     const lines = [`👑 会员：${name || "未查到"}`];
     if (!expire) {
-        if (days !== null) lines.push(days > 0 ? `⏳ 剩余：${days} 天` : "⏳ 状态：已过期");
+        if (days !== null) lines.push(days > 0 ? `⏳ 当前状态：剩余 ${days} 天` : "⏳ 当前状态：已过期");
         return lines;
     }
     const left = Math.ceil((expire - Date.now()) / 86400000);
-    lines.push(`⏳ 到期：${fmtDateTime(expire)}`);
-    if (left > 0) lines.push(`📅 剩余：${left} 天`);
+    lines.push(`⏳ 到期时间：${fmtDateTime(expire)}`);
+    if (left > 0) lines.push(`📅 当前状态：剩余 ${left} 天`);
     else {
         const over = Math.floor((Date.now() - expire) / 86400000);
-        lines.push(`📅 状态：已过期${over > 0 ? ` ${over} 天` : ""}`);
+        lines.push(`📅 当前状态：已过期${over > 0 ? ` ${over} 天` : ""}`);
     }
     return lines;
 }
