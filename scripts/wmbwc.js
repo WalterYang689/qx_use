@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.4.4
+歪麦霸王餐 · v1.5.1
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.5.1  2026-12-11  记录凭证来源域名，保存通知与自检都能看出是哪条请求抓到的
 v1.4.4  2026-12-11  诊断范围放宽到该域名下所有非静态请求，避免真实接口不在白名单时完全静默
 v1.4.3  2026-12-11  保存前重读存储防并发覆盖，同一账号半小时内只提示一次
 v1.4.2  2026-12-11  去掉单账号兜底，按 uid/token/手机号认领记录，修复不同来源互相覆盖导致的重复通知
@@ -578,6 +579,7 @@ async function saveCredential() {
     //服务端不下发昵称；本次拿到的字段覆盖，没拿到的保留旧值，占位名不入库
     const next = old ? { ...old } : {};
     next.token = token;
+    next.src = (/^https?:\/\/([^\/?#]+)/i.exec(url) || [])[1] || next.src || "";
     next.deviceId = header["x-device-id"] || next.deviceId || uuid();
     if (uid && !(/^\d+$/.test(`${next.userId || ""}`) && !/^\d+$/.test(uid))) next.userId = uid;
     const city = params.city || decodeURIComponent(header["city"] || "") || next.city || "信阳市";
@@ -598,6 +600,7 @@ async function saveCredential() {
 
     const tip = [
         `账号 ${accountName(next)}`,
+        next.src ? `来源 ${next.src}` : "",
         ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
         "可关闭「获取CK」"
     ].filter(Boolean).join(" ｜ ");
