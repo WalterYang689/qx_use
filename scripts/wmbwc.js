@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.5.1
+歪麦霸王餐 · v1.5.2
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.5.2  2026-12-11  通知里带上脚本版本号，方便确认线上跑的是哪一版
 v1.5.1  2026-12-11  记录凭证来源域名，保存通知与自检都能看出是哪条请求抓到的
 v1.4.4  2026-12-11  诊断范围放宽到该域名下所有非静态请求，避免真实接口不在白名单时完全静默
 v1.4.3  2026-12-11  保存前重读存储防并发覆盖，同一账号半小时内只提示一次
@@ -29,6 +30,7 @@ v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到
 使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
 */
 const $ = new Env("歪麦霸王餐");
+const Ver = "1.5.2";
 const CkName = "wmbwc_data";
 const DiagName = "wmbwc_diag";     //抓凭证诊断的节流记录
 const NotifyName = "wmbwc_notify";  //凭证通知的节流记录
@@ -532,7 +534,7 @@ function diagnose({ method, url, header, body }) {
         .sort()
         .join(",");
     const size = body ? `${body}`.length : 0;
-    $.msg($.name, "🔍 抓凭证诊断", [
+    $.msg($.name, `🔍 抓凭证诊断 v${Ver}`, [
         `地址 ${host}${route}`,
         `方法 ${method}`,
         `请求头 ${keys || "无"}`,
