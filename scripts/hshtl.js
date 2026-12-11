@@ -1,9 +1,10 @@
 /*
-灰太狼霸王餐 · v1.1.10
+灰太狼霸王餐 · v1.1.11
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.11  2026-12-11  UID 标识改为前后截取脱敏（前4+****+后4），不再完整展示
 v1.1.10  2026-12-11  对齐凭证清洗：占位名视为空，标识落到手机号或 UID，不再写入历史「账号N」
 v1.1.9  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
 v1.1.8  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
@@ -245,12 +246,12 @@ async function saveCredential() {
 
 /* ------------------------------ 工具 ------------------------------ */
 
-//账户标识：手机号(脱敏) → 昵称/username → UID(完整)，任一非空即用；都没有才兜底账号N
+//账户标识：手机号(脱敏) → 昵称/username → UID(前后截取脱敏)，任一非空即用；都没有才兜底账号N
 function accountName(user) {
     const phone = maskPhone(user.mobile);
     if (phone) return phone;
     if (user.userName && !/^账号\d+$/.test(user.userName)) return user.userName;
-    if (user.userId) return String(user.userId);
+    if (user.userId) return maskUid(user.userId);
     return user.userName || `账号${user.index || 1}`;
 }
 
@@ -258,6 +259,13 @@ function maskPhone(phone) {
     const s = String(phone || "");
     if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
     return s;
+}
+
+//UID 脱敏：前 4 位 + **** + 后 4 位
+function maskUid(uid) {
+    const s = String(uid || "");
+    if (s.length <= 8) return s;
+    return `${s.slice(0, 4)}****${s.slice(-4)}`;
 }
 
 //同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，占位名视为空
