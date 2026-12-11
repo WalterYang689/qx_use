@@ -1,9 +1,10 @@
 /*
-灰太狼霸王餐 · v1.1.7
+灰太狼霸王餐 · v1.1.8
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.8  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
 v1.1.7  2026-12-11  加固凭证去重：过滤无凭证脏记录、空 ID 归一，单账号兜底覆盖；去掉 token 前 8 位伪 ID
 v1.1.6  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
 v1.1.5  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
@@ -54,7 +55,7 @@ async function run(users) {
             await user.account(signLine);
             ctx.success++;
         } catch (e) {
-            emit(`⛔️ [${accountTag(user)}] ${e?.message || e}`);
+            emit(`⛔️ [${accountName(user)}] ${e?.message || e}`);
         }
     }
     $.title = `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`;
@@ -137,7 +138,7 @@ class UserInfo {
         //服务端没给累计提现时，按「累计收益 - 余额」兜底（余额即未提现部分）
         const totalWithdraw = !isNaN(withdraw) ? withdraw : (!isNaN(profit) && !isNaN(balance) ? Math.max(profit - balance, 0) : NaN);
 
-        emit(`[${accountTag(this)}] ${signLine}`);
+        emit(`[${accountName(this)}] ${signLine}`);
         const vip = vipText(d);
         if (vip) emit(vip);
         emit(`余额 ${money(balance)} ｜ 可提现 ${money(cash)} ｜ 累计提现 ${money(totalWithdraw)}`);
@@ -236,7 +237,7 @@ async function saveCredential() {
     $.setjson(ctx.saved, CkName);
 
     const tip = [
-        `账号 ${accountTag(next)}`,
+        `账号 ${accountName(next)}`,
         ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
         "可关闭「获取CK」"
     ].filter(Boolean).join(" ｜ ");
@@ -245,25 +246,19 @@ async function saveCredential() {
 
 /* ------------------------------ 工具 ------------------------------ */
 
-//账号标识：展示名优先昵称，标识位手机号优先（脱敏），展示名已是手机号时改用 User ID 兜底
-function accountTag(user) {
-    const name = user.userName || `账号${user.index || 1}`;
-    const looksPhone = /\d{3}\*{0,4}\d{4}/.test(name);
-    let tag = "";
-    if (user.mobile && !looksPhone) tag = maskPhone(user.mobile);
-    else if (user.userId) tag = idTag(user.userId);
-    return tag ? `${name} · ${tag}` : name;
+//账户标识：UID(完整) → 手机号(脱敏) → 昵称，任一非空即用；都没有才兜底账号N
+function accountName(user) {
+    if (user.userId) return String(user.userId);
+    const phone = maskPhone(user.mobile);
+    if (phone) return phone;
+    if (user.userName && !/^账号\d+$/.test(user.userName)) return user.userName;
+    return user.userName || `账号${user.index || 1}`;
 }
 
 function maskPhone(phone) {
     const s = String(phone || "");
     if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
     return s;
-}
-
-function idTag(id) {
-    const s = String(id || "");
-    return s ? `ID:${s.slice(-4)}` : "";
 }
 
 //同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，用户名优先保留真实昵称

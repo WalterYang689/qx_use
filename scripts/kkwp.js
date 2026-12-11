@@ -1,9 +1,10 @@
 /*
-夸克网盘签到 · v1.3.3
+夸克网盘签到 · v1.3.4
 作者：@WalterYang
-更新时间：2026-12-10
+更新时间：2026-12-11
 
 更新内容
+v1.3.4  2026-12-11  通知账号标识改用 kps 尾段 4 位，无 kps 时兜底账号N
 v1.3.3  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，术语统一为「凭证」，报错与标题表述同步优化
 v1.3.2  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
 v1.3.0  2026-12-10  通知带本次奖励、签到累计容量、网盘容量（总/已用/剩余）；同账号参数轮换不再重复建号；兼容 drive-m 与 drive-member 域名
@@ -50,7 +51,7 @@ async function run(users) {
             await user.sign();
             ctx.success++;
         } catch (e) {
-            emit(`⛔️ [${user.userName}] ${e?.message || e}`);
+            emit(`⛔️ [${accountName(user)}] ${e?.message || e}`);
         }
     }
     $.title = `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`;
@@ -174,7 +175,7 @@ class UserInfo {
 
     //统一输出：结果 / 签到累计 / 网盘容量
     report(text, sp, gain, fromAPI) {
-        emit(`[${this.userName}] ${text}`);
+        emit(`[${accountName(this)}] ${text}`);
         if (gain) emit(`签到累计 +${size(gain)}${fromAPI ? "" : "（本机记录）"}`);
         if (sp) {
             const parts = [`总容量 ${size(sp.total)}`];
@@ -243,7 +244,7 @@ async function saveCredential() {
     $.setjson(ctx.saved, CkName);
 
     const tip = [
-        `账号 ${userName}`,
+        `账号 ${accountName(next)}`,
         ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
         `${cronDesc()}自动签到`,
         "可关闭「获取CK」"
@@ -277,6 +278,13 @@ function lowerKeys(obj) {
 function kpsOf(query) {
     const m = String(query || "").match(/(?:^|&)kps=([^&]*)/);
     return m ? m[1] : "";
+}
+
+//账户标识：kps 尾段 4 位优先，无 kps 时兜底账号N
+function accountName(user) {
+    const kps = kpsOf(user.query);
+    if (kps) return `KPS:${kps.slice(-4)}`;
+    return user.userName || "账号1";
 }
 
 //同一账号的重复条目合并成一条，累计容量取较大值
