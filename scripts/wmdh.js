@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.1.1
+歪麦霸王餐兑换 · v1.1.2
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.2  2026-12-11  凭证去重对齐：过滤无凭证脏记录，空 ID 归一
 v1.1.1  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
 v1.1.0  2026-12-11  兑换接口对齐 v2 RSA+AES 加密层，修复响应解密 padding 报错；口令、城市取凭证不写死
 v1.0.0  2026-12-11  从签到脚本拆出的周三口令兑换，复用 wmbwc_data 凭证
@@ -477,12 +478,14 @@ function idTag(id) {
     return s ? `ID:${s.slice(-4)}` : "";
 }
 
-//同一账号的重复条目合并成一条：保留最新字段，用户名优先用真实昵称
+//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，用户名优先保留真实昵称
 function dedupeById(list) {
     const out = [];
     for (const item of list || []) {
         if (!item || typeof item !== "object") continue;
-        const hit = out.findIndex(e => String(e.userId) === String(item.userId));
+        if (!item.token) continue;
+        const uid = String(item.userId || "");
+        const hit = out.findIndex(e => String(e.userId || "") === uid);
         if (hit < 0) { out.push(item); continue; }
         const prev = out[hit];
         const name = !/^账号\d+$/.test(`${prev.userName || ""}`) ? prev.userName : item.userName;

@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.1
+歪麦霸王餐 · v1.3.2
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.2  2026-12-11  加固凭证去重：过滤无凭证脏记录、空 ID 归一，单账号兜底覆盖，更新时沿用旧编号名
 v1.3.1  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
 v1.3.0  2026-12-11  周三口令兑换迁出到独立脚本 wmdh.js，本脚本只保留签到
 v1.2.0  2026-12-11  新增周三口令兑换任务，独立定时开关与口令配置，复用现有凭证
@@ -485,18 +486,26 @@ async function saveCredential() {
     const info = parseJson(Aes.decrypt(resBody.data || "", App.h5Key)) || {};
     if (!params.userId) throw new Error("凭证里没读到账号，进「我的」页面再刷一次");
 
+    const uid = String(params.userId || "");
+    const byId = ctx.saved.find(e => String(e.userId || "") === uid);
+    const old = byId || (ctx.saved.length === 1 ? ctx.saved[0] : null);
+    const isUpdate = !!old;
+    //单账号占位名重置为账号1；多账号且 ID 命中时沿用旧编号名，避免串号
+    const fallbackName = (byId && ctx.saved.length > 1)
+        ? (old?.userName && /^账号\d+$/.test(old.userName) ? old.userName : `账号${ctx.saved.length + 1}`)
+        : "账号1";
+
     const next = {
         userId: params.userId,
         token: header["token"],
         city: params.city || "信阳市",
         mobile: info?.phoneNumber || "",
-        userName: `${info?.nickName || ""}`.trim() || info?.phoneNumber || `账号${ctx.saved.length + 1}`,
+        userName: `${info?.nickName || ""}`.trim() || info?.phoneNumber || fallbackName,
         deviceId: header["x-device-id"] || uuid()
     };
 
-    const index = ctx.saved.findIndex(e => String(e.userId) === String(next.userId));
-    const isUpdate = index >= 0;
-    isUpdate ? ctx.saved[index] = next : ctx.saved.push(next);
+    if (old) Object.assign(old, next);
+    else ctx.saved.push(next);
     $.setjson(ctx.saved, CkName);
 
     const tip = [
@@ -530,12 +539,14 @@ function idTag(id) {
     return s ? `ID:${s.slice(-4)}` : "";
 }
 
-//同一账号的重复条目合并成一条：保留最新字段，用户名优先用真实昵称
+//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，用户名优先保留真实昵称
 function dedupeById(list) {
     const out = [];
     for (const item of list || []) {
         if (!item || typeof item !== "object") continue;
-        const hit = out.findIndex(e => String(e.userId) === String(item.userId));
+        if (!item.token) continue;
+        const uid = String(item.userId || "");
+        const hit = out.findIndex(e => String(e.userId || "") === uid);
         if (hit < 0) { out.push(item); continue; }
         const prev = out[hit];
         const name = !/^账号\d+$/.test(`${prev.userName || ""}`) ? prev.userName : item.userName;

@@ -1,9 +1,10 @@
 /*
-晓晓优选签到 · v1.0.10
+晓晓优选签到 · v1.0.11
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.0.11  2026-12-11  加固凭证去重：过滤无凭证脏记录、空 ID 归一，单账号兜底覆盖，更新时沿用旧编号名
 v1.0.10  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
 v1.0.9  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
 v1.0.8  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，术语统一为「凭证」，报错与标题表述同步优化
@@ -329,16 +330,24 @@ async function saveCredential() {
     if (!body?.data?.mobile) throw new Error("不在「我的」页面，这次没拿到凭证");
     if (!header["xx-token"]) throw new Error("没拿到凭证，确认 MITM 已开启");
 
+    const uid = String(body?.data?.identityId || "");
+    const byId = ctx.saved.find(e => String(e.userId || "") === uid);
+    const old = byId || (ctx.saved.length === 1 ? ctx.saved[0] : null);
+    const isUpdate = !!old;
+    //单账号占位名重置为账号1；多账号且 ID 命中时沿用旧编号名，避免串号
+    const fallbackName = (byId && ctx.saved.length > 1)
+        ? (old?.userName && /^账号\d+$/.test(old.userName) ? old.userName : `账号${ctx.saved.length + 1}`)
+        : "账号1";
+
     const next = {
-        userId: body?.data?.identityId,
+        userId: body?.data?.identityId || "",
         token: header["xx-token"],
         mobile: body?.data?.mobile || "",
-        userName: body?.data?.mobile
+        userName: body?.data?.mobile || fallbackName
     };
 
-    const index = ctx.saved.findIndex(e => String(e.userId) === String(next.userId));
-    const isUpdate = index >= 0;
-    isUpdate ? ctx.saved[index] = next : ctx.saved.push(next);
+    if (old) Object.assign(old, next);
+    else ctx.saved.push(next);
     $.setjson(ctx.saved, CkName);
 
     const tip = [
@@ -372,12 +381,14 @@ function idTag(id) {
     return s ? `ID:${s.slice(-4)}` : "";
 }
 
-//同一账号的重复条目合并成一条：保留最新字段，用户名优先用真实昵称
+//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，用户名优先保留真实昵称
 function dedupeById(list) {
     const out = [];
     for (const item of list || []) {
         if (!item || typeof item !== "object") continue;
-        const hit = out.findIndex(e => String(e.userId) === String(item.userId));
+        if (!item.token) continue;
+        const uid = String(item.userId || "");
+        const hit = out.findIndex(e => String(e.userId || "") === uid);
         if (hit < 0) { out.push(item); continue; }
         const prev = out[hit];
         const name = !/^账号\d+$/.test(`${prev.userName || ""}`) ? prev.userName : item.userName;
