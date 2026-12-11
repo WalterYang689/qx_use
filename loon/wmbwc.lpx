@@ -1,36 +1,16 @@
 #!name= 歪麦霸王餐
-#!desc= 歪麦霸王餐每日签到，含周三口令兑换
+#!desc= 歪麦霸王餐每日签到领金币
 #!author= @WalterYang
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-11
-#!version= 2.1.0
+#!version= 1.1.0
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 #
 # 更新说明
-# 2.1.0  2026-12-11  抓凭证只认 App 业务域名，埋点伪 token 不再入库；通知精简为 uid 缩写；自检可看最近命中
-# 2.0.2  2026-12-11  签到双通道：旧接口失败自动回落 App 签到活动，接口变动不再直接报错
-# 2.0.1  2026-12-11  埋点域名彻底静默、同账号只提示一次，避免抓凭证通知刷屏
-# 2.0.0  2026-12-11  脚本改回 raw 源并带版本号：jsDelivr 一直缓存 1.4.4 旧脚本，这是抓不到的主因；MITM 加显式域名
-# 1.6.0  2026-12-11  带 token 即可保存凭证（待补全），修复 App 接口请求被静默丢弃
-# 1.5.2  2026-12-11  通知带脚本版本号，便于确认线上版本
-# 1.5.1  2026-12-11  凭证记录来源域名，保存通知与自检可看出抓取来源
-# 1.5.0  2026-12-11  脚本改用 jsDelivr 源，去掉抓取规则的 requires_body，新增「歪麦自检」手动脚本
-# 1.4.4  2026-12-11  恢复通配 MITM 与全域名匹配，收窄会漏掉真实接口域名导致完全抓不到
-# 1.4.3  2026-12-11  保存前重读存储防并发覆盖，同一账号半小时内只提示一次
-# 1.4.2  2026-12-11  抓凭证按标识认领记录，修复多来源互相覆盖造成的重复通知
-# 1.4.1  2026-12-11  抓凭证收窄到 API 与 H5 会话域名，MITM 同步收窄，去掉静态资源与 CDN 干扰
-# 1.4.0  2026-12-11  抓凭证改为域名内全路径命中，抓不到时上报域名/路径/请求头便于定位
-# 1.3.4  2026-12-11  抓凭证规则放宽到 v1/v2 业务接口前缀，兼容端口，不再锁具体接口名
-# 1.3.3  2026-12-11  抓凭证规则兼容 v1/v2 域名与 :443 端口，匹配真实请求地址
-# 1.3.2  2026-12-11  抓凭证规则改到仍有效的用户信息/消息接口，适配新凭证提取逻辑
-# 1.3.1  2026-12-11  兑换脚本对齐 v2 RSA+AES 加密层，修复响应解密 padding 报错
-# 1.3.0  2026-12-11  兑换迁出到独立脚本 wmdh.js，签到与兑换各自独立
-# 1.2.0  2026-12-11  新增周三口令兑换任务，独立定时开关与口令配置，复用现有凭证
-# 1.1.1  2026-12-11  脚本修复账号 ID 类型不一致时重复建号，历史重复条目自动合并
 # 1.1.0  2026-12-11  脚本改为本仓库自维护，签到与金币/余额通知按抓包重写
 # 1.0.1  2026-12-10  精简插件描述
 # 1.0.0  2026-12-10  统一头部写法，脚本仍指向原作者 gist
@@ -39,32 +19,18 @@
 
 cookie_enable = switch,true,tag=获取CK,desc=打开 App 进「我的」抓账号，抓完可关
 
-task_enable = switch,true,tag=签到定时任务
+task_enable = switch,true,tag=定时任务
 
 cron_time = input,"20 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:20
 
-exchange_enable = switch,true,tag=兑换定时任务
-
-exchange_cron = input,"30 9 * * 3",tag=兑换时间,desc=五段 cron 表达式，默认每周三 09:30
-
-exchange_code = input,"",tag=兑换口令,desc=周三兑换口令，口令变化时在此更新，留空用脚本默认值
-
 [Script]
 
-# 抓取账号：打开 App →「我的」页面，抓完可把「获取CK」关掉；域名内全量匹配，静态资源由脚本静默
-request if ${url} ~= /waimaimingtang\.com/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js?v=2.1.0") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30
-
-# 自检：手动运行，只读存储，用来判断插件和脚本有没有正常加载
-generic then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc-check.js?v=1.1.0") with tag="歪麦自检", timeout=30
+# 抓取账号：打开 App →「我的」页面，抓完可把「获取CK」关掉
+request if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/user\/api_user_info_one/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
 
 # 每日自动签到
-cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js?v=2.1.0") with enable=${task_enable}, tag="歪麦签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=300
-
-# 每周三口令兑换（独立脚本 wmdh.js）
-cron ${exchange_cron} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmdh.js?v=1.2.0", {${exchange_code}}) with enable=${exchange_enable}, tag="歪麦兑换", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=120
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${task_enable}, tag="歪麦签到", timeout=300
 
 [MITM]
 
-hostname = *.waimaimingtang.com, wmapp-api.waimaimingtang.com, wmapp-api-v2.waimaimingtang.com, wmh5.waimaimingtang.com
-
-[End of file.]
+hostname = wmapp-api.waimaimingtang.com

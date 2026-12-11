@@ -1,1774 +1,455 @@
 /*
-歪麦霸王餐 · v2.1.0
+歪麦霸王餐 · v1.0.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
-v2.1.0  2026-12-11  按新抓包重写抓凭证：只认 App 业务域名，埋点/CDN 的伪 token 不再入库；通知精简为 uid 缩写；自检可看最近一次命中的接口
-v2.0.0  2026-12-11  加密层重写：明文接口 AES-128，加密接口 AES-256 + RSA 分体，响应三种形态自动识别；签到双通道
-v1.0.0  2026-12-10  首版，每日签到 + 金币/余额通知
+v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币/余额通知
 
-使用说明：打开 App 进「我的」页面停留几秒，凭证自动存 wmbwc_data，抓完可关闭「获取CK」
+使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
 */
 const $ = new Env("歪麦霸王餐");
-const Ver = "2.1.0";
-const CkName = "wmbwc_data";
-const LastName = "wmbwc_last";      //最近一次命中的接口，自检用
-const NotifyName = "wmbwc_notify";  //凭证通知的节流记录
+const ckName = "wmbwc_data";
+const userCookie = $.toObj($.isNode() ? process.env[ckName] : $.getdata(ckName)) || [];
+$.userIdx = 0, $.userList = [], $.notifyMsg = [];
+$.succCount = 0;
+$.is_debug = ($.isNode() ? process.env.IS_DEDUG : $.getdata('is_debug')) || 'false';
 
-/* ------------------------------ 常量 ------------------------------ */
+const ApiBase = "https://wmapp-api-v2.waimaimingtang.com/api";
+const OldBase = "https://wmapp-api.waimaimingtang.com";
+const H5Key = "jnd674751fh6fkgu";
+const AppVersion = "1.1.223";
+let Keys = null;
 
-const App = {
-    version: "1.1.223",
-    baseV2: "https://wmapp-api-v2.waimaimingtang.com/api", //加密接口，只要 token 就能调
-    h5Key: "jnd674751fh6fkgu"                              //H5 固定 AES 密钥（抓凭证）
-};
-
-//接口路径集中管理，新增任务只在这里加一项
-const Api = {
-    signStatus: "/bwc/sign-in/status",
-    signIn: "/bwc/sign-in/sign",
-    cpsInfo: "/bwc/waimaimt-web-bwc/activity/cps_signin/info",   //App 签到活动
-    cpsSign: "/bwc/waimaimt-web-bwc/activity/cps_signin/sign",
-    cpsSignAlt: "/bwc/waimaimt-web-bwc/activity/cps_signin/doSign",
-    earningSummary: "/bwc/waimaimt-web-bwc/user/task/earning/gold/summary",
-    member: "/bwc/member/info"
-};
-
-//App 客户端内置的一对 RSA 密钥：请求密钥用公钥包裹，响应密钥用私钥解开
-const RSA_PUB = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDc1awKURsvACHORUhbbrebf3xuSy2v2DLO0wUP3Wh9ehWdrq2B3TiwHJpvl7jP2VZNvPjdjFLQ8J+X3KcqierF8RinhfPEhYDWF91BqExMKzg7BJJC+IOiW8OFFKrWRGudWzC9N2Dtm6/WvAyCnB0apEdN385qExv6nXzoVnEuAQIDAQAB";
-const RSA_PRI = "MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAJcDOP6tHa3CyPBkOSs18kKdvwvQ3yniGOrXOiBx4gojn7skzjJZqLlECI7bIXLElADQm82saferyHZegxYdxIKnOM4H0ECH6BmuXlhY7Q6LA85wFAttIYpbJUKfPYQI8Wuz/wm4KurZY1IibemKGzaOeSHhseeSBgno2eNSbXzjAgMBAAECgYAsazE/kBIzwyCxvPkn4aVRvO6t/hE2U5/6q7YYRwcy7kmUlX3lR4Qegol147TR+kqCdtntRHKi/C9pyeELB1R+mf9r34/yZnz8DjQHo7/UmZq3Fqew9p5FtmZq2d+EDWcwhfm8B3NJdBPtNAcuq4PcxzPYcICoW/2xW1M5pWbV4QJBAM4U5SQtOIW+6UXTi75djP9qIqy1WcuFmbugmLRodogkn5MTKph0S6cFoRdR9SCofzQp0jHYuro7PkVr8Wgj3zECQQC7l4BPD88SK+rl4N6WgP/i3AW0RfwWq3yL3Kren3teyVh0+xcp0Lfuw+5fEvEK9AwGkhaXW8zAw4o4c2PjxiBTAkEAkjkHQT0I3vVQBWiNvhwY4F3Jjqv6s8rvAs93qoJ4oC8EPtIZpiTWTQNUgvx3Jp4H69ZEu3OhQmSo0Y8+sfrJ8QJAGe4oM0WJJwbhEmOSARXVySMGutONtAiCT8bx65H5+LE2Q/1NR19tfViiA4xXu17epq3c55Et7VtaKNFydlK1twJBAIFWaFIv0VvQaYv8ykYcb3RDtFKMehhSZ7tGe4WJ1lSGtA9J6f7ZEAOKH3SbOYfRvfT+7pSrQYdYBJvp+SxvSUg=";
-
-/* ------------------------------ 运行态 ------------------------------ */
-
-const ctx = {
-    lines: [],
-    success: 0,
-    saved: dedupeById(parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || []),
-    debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
-};
-
-/* ------------------------------ 主流程 ------------------------------ */
-
-async function run(users) {
-    for (const user of users) {
+//------------------------------------------
+async function main() {
+    Keys = loadKeys();
+    for (let user of $.userList) {
         try {
             const signLine = await user.sign();
-            await user.report(signLine);
-            ctx.success++;
+            await user.account(signLine);
+            $.succCount++;
         } catch (e) {
-            emit(`⛔️ [${accountName(user)}] ${e?.message || e}`);
+            DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
         }
     }
-    $.msg($.name, `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`, ctx.lines.join("\n"));
+    $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
+    await sendMsg($.notifyMsg.join("\n"));
 }
 
-/* ------------------------------ 账号 ------------------------------ */
-
+//用户
 class UserInfo {
-    constructor(raw, index) {
-        this.token = raw.token || "";
-        this.userId = raw.userId || "";
-        this.mobile = raw.mobile || "";
-        this.city = raw.city || "";
-        this.cityCode = raw.cityCode || "";
-        this.userName = raw.userName || "";
-        this.deviceId = raw.deviceId || uuid();
-        this.appVersion = raw.appVersion || App.version;
-    }
-
-    //token 可能被刷新，头部按需生成；版本、城市按抓到的实测值回放
-    get headers() {
-        return {
-            "content-type": "application/json;charset=UTF-8",
-            "accept": "*/*",
-            "application": "app",
-            "apiversion": "2",
-            "appversion": this.appVersion,
-            "appchannel": "App Store",
-            "system": "iOS",
-            "x-device-type": "iOS",
-            "x-device-id": this.deviceId,
-            "x-ios-device-id": this.deviceId,
-            "city": encodeURIComponent(this.city || "信阳市"),
-            "city-code": this.cityCode || "411503",
-            "waimai-accept-encoding": "gzip",
-            "token": this.token
+    constructor(user) {
+        this.index = ++$.userIdx;
+        this.token = user.token || "";
+        this.userId = user.userId || "";
+        this.city = user.city || "信阳市";
+        this.userName = user.userName || `账号${this.index}`;
+        this.deviceId = user.deviceId || uuid();
+        this.headers = {
+            'content-type': `application/json;charset=UTF-8`,
+            'accept': `*/*`,
+            'application': `app`,
+            'apiversion': `2`,
+            'appversion': AppVersion,
+            'appchannel': `App Store`,
+            'system': `iOS`,
+            'x-device-type': `iOS`,
+            'x-device-id': this.deviceId,
+            'city': encodeURIComponent(this.city),
+            'waimai-accept-encoding': `gzip`,
+            'token': this.token
         };
+        this.fetch = async (path, body = {}) => {
+            const res = await EncryptedCall(path, body, this.headers);
+            debug({ code: res?.code, msg: res?.msg }, path.substring(path.lastIndexOf('/') + 1));
+            if (res?.code && res.code != 200) throw new Error(res?.msg || `接口没有返回内容，稍后再试`);
+            return res;
+        }
     }
-
-    //统一走加密接口：非 200 一律当失败，避免把服务器的错误页当成签到成功
-    async call(path, payload = {}) {
-        const res = await callEncrypted(path, payload, this.headers);
-        debugLog(path.split("/").pop(), { code: res?.code, msg: res?.msg });
-        const code = Number(res?.code);
-        if (code !== 200) throw new Error(res?.msg || res?.message || "接口返回异常");
-        return res;
+    //签到状态
+    async signStatus() {
+        const res = await this.fetch(`/bwc/sign-in/status`);
+        return res?.data || {};
     }
-
-    //试一下，失败不当成错误，交给下一档接口
-    async maybe(path, payload = {}) {
-        try { return await this.call(path, payload); } catch (e) { debugLog(path.split("/").pop(), `${e?.message || e}`); return null; }
-    }
-
-    //签到：先走老签到接口，不可用再走 App 的签到活动，两边都覆盖
+    //签到
     async sign() {
-        const before = (await this.maybe(Api.signStatus))?.data;
-        if (before?.isSignedInToday) return `✨ 今日已签到${before.cumulativeDays ? ` ｜ 连续 ${before.cumulativeDays} 天` : ""}`;
-
-        const res = await this.maybe(Api.signIn);
-        if (res) {
-            const after = (await this.maybe(Api.signStatus))?.data;
-            const days = after?.cumulativeDays ?? before?.cumulativeDays;
-            const exp = res?.data?.expGained;
-            return `✅ 签到成功${exp ? ` +${exp} 经验` : ""}${days ? ` ｜ 连续 ${days} 天` : ""}`;
-        }
-
-        return await this.signByActivity();
+        const st = await this.signStatus();
+        if (st.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${st.cumulativeDays ?? 0} 天`;
+        const res = await this.fetch(`/bwc/sign-in/sign`);
+        const st2 = await this.signStatus();
+        const days = st2.cumulativeDays ?? st.cumulativeDays ?? 0;
+        const exp = res?.data?.expGained;
+        return `✅ 签到成功${exp ? ` +${exp} 经验` : ""} ｜ 连续 ${days} 天`;
     }
+    //金币与账户信息（签到后输出，一个账号一段）
+    async account(signLine) {
+        const [earn, balance] = [await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/home`), await this.balance()];
+        const d = earn?.data || {};
 
-    //签到活动：活动没开就说原因，开了再领
-    async signByActivity() {
-        const info = (await this.maybe(Api.cpsInfo))?.data;
-        if (!info) throw new Error("签到接口没有返回内容，稍后再试");
-
-        const signed = info.signed === true || info.todaySigned === true || info.isSign === true || info.signStatus === 1;
-        if (signed) return `✨ 今日已签到${info.continuousDays ? ` ｜ 连续 ${info.continuousDays} 天` : ""}`;
-
-        if (info.show === false && !info.activityId) return "今日没有可参与的签到活动";
-
-        for (const path of [Api.cpsSign, Api.cpsSignAlt]) {
-            const got = await this.maybe(path);
-            if (got) return `✅ 签到成功${got.data?.rewardDesc ? ` ｜ ${got.data.rewardDesc}` : ""}`;
-        }
-        throw new Error("签到活动没有可用入口，App 里手动签一次看看");
+        DoubleLog(`[${this.userName}] ${signLine}`);
+        DoubleLog(`金币 ${num(d.goldIncome)} ｜ 待领 ${num(d.pendingGoldAmount)}`);
+        const task = signTaskLine(d);
+        if (task) DoubleLog(task);
+        DoubleLog(`账户余额 ${num(balance?.accountBalance)} ｜ 总余额 ${num(balance?.totalBalance)} ｜ 已提现 ${balance?.withdrawCount ?? 0} 次`);
     }
-
-    //签到结果 + 金币 + 会员，一个账号一段
-    async report(signLine) {
-        emit(`[${accountName(this)}] ${signLine}`);
-
-        try {
-            const d = (await this.call(Api.earningSummary))?.data || {};
-            emit(`金币 ${money(d.availableGold)} ｜ 起兑 ${money(d.minimumExchangeNum)}`);
-        } catch (e) {
-            emit(`金币查询失败：${e?.message || e}`);
-        }
-
-        try {
-            const m = (await this.call(Api.member))?.data || {};
-            if (m.levelName || m.memberLevel) emit(`会员 ${m.levelName || m.memberLevel}`);
-        } catch (e) {
-            debugLog("member", `${e?.message || e}`);
-        }
+    //账户余额（明文接口）
+    async balance() {
+        const url = `${OldBase}/fission/account/balance/${this.userId}`;
+        const res = await RawRequest({ url, headers: { 'application': `app`, 'token': this.token, 'accept': `*/*` } });
+        const data = $.toObj(RawBody(res)) || {};
+        return data?.data || {};
     }
 }
 
-/* ------------------------------ 请求层 ------------------------------ */
+/* ------------------------------ 接口层 ------------------------------ */
 
-//加密接口：AES-256 加密请求体，RSA 公钥包裹 AES 密钥，响应用私钥解出密钥再解正文
-async function callEncrypted(path, payload, headers) {
-    const key = randStr(32);                                            //32 位 ASCII 即 AES-256 密钥
-    const wrap = B64.encode(Rsa.encrypt(Text.utf8(B64.encode(Text.utf8(key))), "pub"));
-    const cipher = Aes.encrypt(Text.utf8(JSON.stringify(payload)), key);
-    const body = B64.encode(Text.utf8(B64.encode(cipher)));             //抓包实测：请求体是 base64(base64(密文))
+//固定 RSA 密钥对（App 客户端内置，请求密钥用它包裹，响应密钥用它解开）
+const PUB_KEY = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDc1awKURsvACHORUhbbrebf3xuSy2v2DLO0wUP3Wh9ehWdrq2B3TiwHJpvl7jP2VZNvPjdjFLQ8J+X3KcqierF8RinhfPEhYDWF91BqExMKzg7BJJC+IOiW8OFFKrWRGudWzC9N2Dtm6/WvAyCnB0apEdN385qExv6nXzoVnEuAQIDAQAB";
+const PRI_KEY = "MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAJcDOP6tHa3CyPBkOSs18kKdvwvQ3yniGOrXOiBx4gojn7skzjJZqLlECI7bIXLElADQm82saferyHZegxYdxIKnOM4H0ECH6BmuXlhY7Q6LA85wFAttIYpbJUKfPYQI8Wuz/wm4KurZY1IibemKGzaOeSHhseeSBgno2eNSbXzjAgMBAAECgYAsazE/kBIzwyCxvPkn4aVRvO6t/hE2U5/6q7YYRwcy7kmUlX3lR4Qegol147TR+kqCdtntRHKi/C9pyeELB1R+mf9r34/yZnz8DjQHo7/UmZq3Fqew9p5FtmZq2d+EDWcwhfm8B3NJdBPtNAcuq4PcxzPYcICoW/2xW1M5pWbV4QJBAM4U5SQtOIW+6UXTi75djP9qIqy1WcuFmbugmLRodogkn5MTKph0S6cFoRdR9SCofzQp0jHYuro7PkVr8Wgj3zECQQC7l4BPD88SK+rl4N6WgP/i3AW0RfwWq3yL3Kren3teyVh0+xcp0Lfuw+5fEvEK9AwGkhaXW8zAw4o4c2PjxiBTAkEAkjkHQT0I3vVQBWiNvhwY4F3Jjqv6s8rvAs93qoJ4oC8EPtIZpiTWTQNUgvx3Jp4H69ZEu3OhQmSo0Y8+sfrJ8QJAGe4oM0WJJwbhEmOSARXVySMGutONtAiCT8bx65H5+LE2Q/1NR19tfViiA4xXu17epq3c55Et7VtaKNFydlK1twJBAIFWaFIv0VvQaYv8ykYcb3RDtFKMehhSZ7tGe4WJ1lSGtA9J6f7ZEAOKH3SbOYfRvfT+7pSrQYdYBJvp+SxvSUg=";
 
-    const res = await rawRequest({
-        method: "POST",
-        url: App.baseV2 + path,
-        headers: { ...headers, "encrypt-key": wrap },
-        body
-    });
-
-    debugLog(path.split("/").pop(), res.status);
-    return parseBody(responseText(res), res.headers["encrypt-key"]);
+function loadKeys() {
+    const pub = ReadPublicKey(PUB_KEY), pri = ReadPrivateKey(PRI_KEY);
+    return {
+        pub: { n: pub.n, e: pub.e, size: `${pub.n.toString(16)}`.length / 2 | 0 },
+        pri: { n: pri.n, d: pri.d, size: `${pri.n.toString(16)}`.length / 2 | 0 }
+    };
 }
 
-//响应体有三种形态：明文 JSON、base64(JSON)、base64(base64(AES-256-ECB 密文))
-function parseBody(text, respKey) {
-    const raw = `${text ?? ""}`.trim();
-    if (!raw) return null;
-
-    const plain = parseJson(raw);
-    if (plain) return plain;
-
-    let bytes = B64.decode(raw);
-    const inner = asciiOf(bytes);
-    if (inner && /^[A-Za-z0-9+/=\s]+$/.test(inner) && inner.replace(/\s/g, "").length % 4 === 0) {
-        const second = parseJson(inner);
-        if (second) return second;                  //第二层就是 JSON，只是套了一层 base64
-        bytes = B64.decode(inner);                  //第二层也是密文
-    }
-
-    if (!respKey) return parseJson(Text.fromUtf8(bytes));
-
-    //响应密钥：RSA 私钥解出 base64 文本 → 再 base64 解码得 32 字节原始密钥
-    const keyBytes = B64.decode(Text.fromUtf8(Rsa.decrypt(B64.decode(respKey.trim()), "pri")));
-    return parseJson(Aes.decrypt(bytes, keyBytes));
+//新接口：AES 加密请求体，RSA 包裹密钥，响应同理解密
+async function EncryptedCall(path, params, headers) {
+    const key = RandStr(32);
+    const wrap = BytesToB64(RsaEncrypt(Utf8Bytes(BytesToB64(Utf8Bytes(key))), Keys.pub));
+    const body = BytesToB64(AesEncrypt(Utf8Bytes(JSON.stringify(params)), key));
+    const res = await RawRequest({ method: "POST", url: ApiBase + path, headers: { ...headers, 'encrypt-key': wrap }, body });
+    const respKey = res.headers['encrypt-key'];
+    const text = RawBody(res);
+    let obj = $.toObj(text);
+    if (!respKey) return Unwrap(obj ?? text);
+    const decKey = Utf8BytesToString(RsaDecrypt(B64ToBytes(respKey), Keys.pri));
+    const key2 = Utf8BytesToString(B64ToBytes(decKey));
+    if (obj && typeof obj.data === "string") obj.data = Unwrap(AesDecrypt(obj.data, key2));
+    else obj = Unwrap(AesDecrypt(text.trim(), key2));
+    return Unwrap(obj);
 }
 
-//字节数组全落在 ASCII 可见范围才当作文本返回，否则给 null
-function asciiOf(bytes) {
-    let s = "";
-    for (let i = 0; i < bytes.length; i++) {
-        const c = bytes[i];
-        if (c !== 9 && c !== 10 && c !== 13 && (c < 32 || c > 126)) return null;
-        s += String.fromCharCode(c);
-    }
-    return s;
-}
-
-function rawRequest({ method = "GET", url, headers = {}, body }) {
+function RawRequest(o) {
     return new Promise((resolve, reject) => {
-        const opt = { url, headers };
-        if (body !== undefined) opt.body = body;
+        const method = (o.method || "GET").toUpperCase();
+        const opt = { url: o.url, headers: o.headers || {} };
+        if (o.body !== undefined) opt.body = o.body;
         const cb = (err, resp, data) => {
             if (err) return reject(new Error(`${err}`));
-            const lower = {};
-            Object.keys(resp?.headers || {}).forEach(k => lower[k.toLowerCase()] = resp.headers[k]);
-            resolve({ status: resp?.status || resp?.statusCode || 0, headers: lower, body: data });
+            const headers = {};
+            const raw = (resp && resp.headers) || {};
+            Object.keys(raw).forEach(k => headers[k.toLowerCase()] = raw[k]);
+            resolve({ status: (resp && (resp.status || resp.statusCode)) || 0, headers, body: data });
         };
-        method.toUpperCase() === "POST" ? $httpClient.post(opt, cb) : $httpClient.get(opt, cb);
+        method === "POST" ? $httpClient.post(opt, cb) : $httpClient.get(opt, cb);
     });
 }
 
-function responseText(res) {
-    const body = res?.body;
-    return `${typeof body === "object" && body ? JSON.stringify(body) : body ?? ""}`.trim();
+function RawBody(res) {
+    let body = res && res.body;
+    if (body && typeof body === "object") body = JSON.stringify(body);
+    return `${body ?? ""}`.trim();
 }
 
-//请求/响应体可能是明文 JSON、base64 后的 JSON，个别环境直接给对象
-function bodyObject(raw) {
-    if (raw && typeof raw === "object") return raw;
-    const text = `${raw ?? ""}`.trim();
-    if (!text) return {};
-    const plain = parseJson(text);
-    if (plain) return plain;
-    if (text.length > 200000) return {};
-    return parseJson(Text.fromUtf8(B64.decode(text))) || {};
-}
-
-//接口有的包两层 JSON 字符串，逐层解开
-function unwrap(value) {
-    let cur = value;
+function Unwrap(v) {
+    let cur = v;
     for (let i = 0; i < 3 && typeof cur === "string"; i++) {
-        const next = parseJson(cur);
-        if (!next || typeof next !== "object") break;
-        cur = next;
+        const t = $.toObj(cur);
+        if (!t || typeof t !== "object") break;
+        cur = t;
     }
     return cur;
 }
 
-/* ------------------------------ 加密 ------------------------------ */
+/* ------------------------------ 加解密 ------------------------------ */
 
-const Text = {
-    utf8(str) {
-        const bin = unescape(encodeURIComponent(str));
-        const out = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-        return out;
-    },
-    fromUtf8(bytes) {
-        let s = "";
-        for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-        try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
+const SBOX = new Uint8Array(256), RSBOX = new Uint8Array(256), GEXP = new Uint8Array(512), GLOG = new Uint8Array(256);
+(function initTables() {
+    const xt = a => ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff;
+    let x = 1;
+    for (let i = 0; i < 255; i++) { GEXP[i] = x; GLOG[x] = i; x ^= xt(x); }
+    for (let i = 255; i < 512; i++) GEXP[i] = GEXP[i - 255];
+    const rotl = (v, n) => ((v << n) | (v >> (8 - n))) & 0xff;
+    for (let i = 0; i < 256; i++) {
+        const b = i ? GEXP[255 - GLOG[i]] : 0;
+        const s = (b ^ rotl(b, 1) ^ rotl(b, 2) ^ rotl(b, 3) ^ rotl(b, 4) ^ 0x63) & 0xff;
+        SBOX[i] = s; RSBOX[s] = i;
     }
-};
+})();
 
-const B64 = {
-    encode(bytes) {
-        let s = "";
-        for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-        return btoa(s);
-    },
-    decode(str) {
-        const bin = atob(`${str}`.replace(/-/g, "+").replace(/_/g, "/"));
-        const out = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-        return out;
+const GMul = (a, b) => (a && b) ? GEXP[GLOG[a] + GLOG[b]] : 0;
+const XTime = a => ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff;
+
+function KeySchedule(keyBytes) {
+    const Nk = keyBytes.length / 4, Nr = Nk + 6;
+    const w = new Uint8Array(16 * (Nr + 1));
+    w.set(keyBytes);
+    let rcon = 1;
+    for (let i = Nk; i < 4 * (Nr + 1); i++) {
+        let t = [w[4 * i - 4], w[4 * i - 3], w[4 * i - 2], w[4 * i - 1]];
+        if (i % Nk === 0) {
+            t = [SBOX[t[1]] ^ rcon, SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]];
+            rcon = XTime(rcon);
+        } else if (Nk > 6 && i % Nk === 4) {
+            t = t.map(v => SBOX[v]);
+        }
+        for (let j = 0; j < 4; j++) w[4 * i + j] = w[4 * (i - Nk) + j] ^ t[j];
     }
-};
-
-//密钥统一成字节：字符串走 UTF-8，Uint8Array 直接使用
-function keyBytesOf(key) {
-    return typeof key === "string" ? Text.utf8(key) : key;
+    return { w, Nr };
 }
 
-//AES-ECB + PKCS7，密钥 16/24/32 字节都支持；字符串按 UTF-8 编码，字节串直接用
-const Aes = (() => {
-    const SBOX = new Uint8Array(256), RSBOX = new Uint8Array(256), GEXP = new Uint8Array(512), GLOG = new Uint8Array(256);
-    const XTime = a => ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff;
-    const Mul = (a, b) => (a && b) ? GEXP[GLOG[a] + GLOG[b]] : 0;
+function AddRoundKey(s, ks, r) { for (let i = 0; i < 16; i++) s[i] ^= ks.w[16 * r + i]; }
+function SubBytes(s) { for (let i = 0; i < 16; i++) s[i] = SBOX[s[i]]; }
+function InvSubBytes(s) { for (let i = 0; i < 16; i++) s[i] = RSBOX[s[i]]; }
+function ShiftRows(s) {
+    let t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
+    t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
+    t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
+}
+function InvShiftRows(s) {
+    let t = s[13]; s[13] = s[9]; s[9] = s[5]; s[5] = s[1]; s[1] = t;
+    t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
+    t = s[3]; s[3] = s[7]; s[7] = s[11]; s[11] = s[15]; s[15] = t;
+}
+function MixColumns(s) {
+    for (let c = 0; c < 4; c++) {
+        const i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+        s[i] = GMul(a0, 2) ^ GMul(a1, 3) ^ a2 ^ a3;
+        s[i + 1] = a0 ^ GMul(a1, 2) ^ GMul(a2, 3) ^ a3;
+        s[i + 2] = a0 ^ a1 ^ GMul(a2, 2) ^ GMul(a3, 3);
+        s[i + 3] = GMul(a0, 3) ^ a1 ^ a2 ^ GMul(a3, 2);
+    }
+}
+function InvMixColumns(s) {
+    for (let c = 0; c < 4; c++) {
+        const i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+        s[i] = GMul(a0, 14) ^ GMul(a1, 11) ^ GMul(a2, 13) ^ GMul(a3, 9);
+        s[i + 1] = GMul(a0, 9) ^ GMul(a1, 14) ^ GMul(a2, 11) ^ GMul(a3, 13);
+        s[i + 2] = GMul(a0, 13) ^ GMul(a1, 9) ^ GMul(a2, 14) ^ GMul(a3, 11);
+        s[i + 3] = GMul(a0, 11) ^ GMul(a1, 13) ^ GMul(a2, 9) ^ GMul(a3, 14);
+    }
+}
+function EncBlock(s, ks) {
+    AddRoundKey(s, ks, 0);
+    for (let r = 1; r < ks.Nr; r++) { SubBytes(s); ShiftRows(s); MixColumns(s); AddRoundKey(s, ks, r); }
+    SubBytes(s); ShiftRows(s); AddRoundKey(s, ks, ks.Nr);
+}
+function DecBlock(s, ks) {
+    AddRoundKey(s, ks, ks.Nr);
+    for (let r = ks.Nr - 1; r > 0; r--) { InvShiftRows(s); InvSubBytes(s); AddRoundKey(s, ks, r); InvMixColumns(s); }
+    InvShiftRows(s); InvSubBytes(s); AddRoundKey(s, ks, 0);
+}
 
-    (() => {
-        let x = 1;
-        for (let i = 0; i < 255; i++) { GEXP[i] = x; GLOG[x] = i; x ^= XTime(x); }
-        for (let i = 255; i < 512; i++) GEXP[i] = GEXP[i - 255];
-        const rotl = (v, n) => ((v << n) | (v >> (8 - n))) & 0xff;
-        for (let i = 0; i < 256; i++) {
-            const b = i ? GEXP[255 - GLOG[i]] : 0;
-            const s = (b ^ rotl(b, 1) ^ rotl(b, 2) ^ rotl(b, 3) ^ rotl(b, 4) ^ 0x63) & 0xff;
-            SBOX[i] = s, RSBOX[s] = i;
-        }
-    })();
-
-    function schedule(keyBytes) {
-        const Nk = keyBytes.length / 4, Nr = Nk + 6;
-        const w = new Uint8Array(16 * (Nr + 1));
-        w.set(keyBytes);
-        let rcon = 1;
-        for (let i = Nk; i < 4 * (Nr + 1); i++) {
-            let t = [w[4 * i - 4], w[4 * i - 3], w[4 * i - 2], w[4 * i - 1]];
-            if (i % Nk === 0) {
-                t = [SBOX[t[1]] ^ rcon, SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]];
-                rcon = XTime(rcon);
-            } else if (Nk > 6 && i % Nk === 4) {
-                t = t.map(v => SBOX[v]);
-            }
-            for (let j = 0; j < 4; j++) w[4 * i + j] = w[4 * (i - Nk) + j] ^ t[j];
-        }
-        return { w, Nr };
-    }
-
-    const addKey = (s, ks, r) => { for (let i = 0; i < 16; i++) s[i] ^= ks.w[16 * r + i]; };
-    const sub = s => { for (let i = 0; i < 16; i++) s[i] = SBOX[s[i]]; };
-    const invSub = s => { for (let i = 0; i < 16; i++) s[i] = RSBOX[s[i]]; };
-
-    function shift(s) {
-        let t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
-        t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
-        t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
-    }
-    function invShift(s) {
-        let t = s[13]; s[13] = s[9]; s[9] = s[5]; s[5] = s[1]; s[1] = t;
-        t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
-        t = s[3]; s[3] = s[7]; s[7] = s[11]; s[11] = s[15]; s[15] = t;
-    }
-    function mix(s) {
-        for (let c = 0; c < 4; c++) {
-            const i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
-            s[i] = Mul(a0, 2) ^ Mul(a1, 3) ^ a2 ^ a3;
-            s[i + 1] = a0 ^ Mul(a1, 2) ^ Mul(a2, 3) ^ a3;
-            s[i + 2] = a0 ^ a1 ^ Mul(a2, 2) ^ Mul(a3, 3);
-            s[i + 3] = Mul(a0, 3) ^ a1 ^ a2 ^ Mul(a3, 2);
-        }
-    }
-    function invMix(s) {
-        for (let c = 0; c < 4; c++) {
-            const i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
-            s[i] = Mul(a0, 14) ^ Mul(a1, 11) ^ Mul(a2, 13) ^ Mul(a3, 9);
-            s[i + 1] = Mul(a0, 9) ^ Mul(a1, 14) ^ Mul(a2, 11) ^ Mul(a3, 13);
-            s[i + 2] = Mul(a0, 13) ^ Mul(a1, 9) ^ Mul(a2, 14) ^ Mul(a3, 11);
-            s[i + 3] = Mul(a0, 11) ^ Mul(a1, 13) ^ Mul(a2, 9) ^ Mul(a3, 14);
-        }
-    }
-    function encBlock(s, ks) {
-        addKey(s, ks, 0);
-        for (let r = 1; r < ks.Nr; r++) { sub(s); shift(s); mix(s); addKey(s, ks, r); }
-        sub(s); shift(s); addKey(s, ks, ks.Nr);
-    }
-    function decBlock(s, ks) {
-        addKey(s, ks, ks.Nr);
-        for (let r = ks.Nr - 1; r > 0; r--) { invShift(s); invSub(s); addKey(s, ks, r); invMix(s); }
-        invShift(s); invSub(s); addKey(s, ks, 0);
-    }
-
-    return {
-        encrypt(plain, keyStr) {
-            const ks = schedule(keyBytesOf(keyStr));
-            const pad = 16 - (plain.length % 16);
-            const buf = new Uint8Array(plain.length + pad);
-            buf.set(plain);
-            for (let i = plain.length; i < buf.length; i++) buf[i] = pad;
-            for (let i = 0; i < buf.length; i += 16) encBlock(buf.subarray(i, i + 16), ks);
-            return buf;
-        },
-        decrypt(cipher, keyStr) {
-            const raw = typeof cipher === "string" ? B64.decode(cipher.trim()) : cipher;
-            const ks = schedule(keyBytesOf(keyStr));
-            const buf = new Uint8Array(raw);
-            for (let i = 0; i < buf.length; i += 16) decBlock(buf.subarray(i, i + 16), ks);
-            let len = buf.length;
-            const pad = buf[len - 1];
-            if (pad > 0 && pad <= 16 && pad <= len) len -= pad;
-            return Text.fromUtf8(buf.subarray(0, len));
-        }
-    };
-})();
-
-//BigInt 快速幂
-const Num = {
-    fromBytes(bytes) {
-        let r = 0n;
-        for (let i = 0; i < bytes.length; i++) r = (r << 8n) | BigInt(bytes[i]);
-        return r;
-    },
-    toBytes(value, len) {
-        const out = new Uint8Array(len);
-        let v = value;
-        for (let i = len - 1; i >= 0; i--) { out[i] = Number(v & 255n); v >>= 8n; }
-        return out;
-    },
-    modPow(base, exp, mod) {
-        let r = 1n, b = base % mod, e = exp;
-        while (e > 0n) {
-            if (e & 1n) r = r * b % mod;
-            e >>= 1n;
-            b = b * b % mod;
-        }
-        return r;
-    }
-};
-
-//DER 只需要取 RSA 的几个大整数
-const Asn1 = {
-    read(buf, pos) {
-        const tag = buf[pos];
-        let len = buf[pos + 1], p = pos + 2;
-        if (len & 0x80) {
-            const n = len & 0x7f;
-            len = 0;
-            for (let i = 0; i < n; i++) len = (len << 8) | buf[p++];
-        }
-        return { tag, start: p, end: p + len };
-    },
-    ints(buf, start, end) {
-        const list = [];
-        let p = start;
-        while (p < end) {
-            const node = this.read(buf, p);
-            if (node.tag === 0x02) list.push(buf.subarray(node.start, node.end));
-            p = node.end;
-        }
-        return list;
-    },
-    //SPKI：AlgorithmIdentifier 之后是 BIT STRING 包着的 RSAPublicKey
-    publicKey(b64) {
-        const buf = B64.decode(b64);
-        const outer = this.read(buf, 0);
-        const alg = this.read(buf, outer.start);
-        const bit = this.read(buf, alg.end);
-        const inner = buf.subarray(bit.start + 1, bit.end);
-        const ints = this.ints(inner, this.read(inner, 0).start, inner.length);
-        return { n: Num.fromBytes(ints[0]), e: Num.fromBytes(ints[1]) };
-    },
-    //PKCS#8：OCTET STRING 包着的 RSAPrivateKey，n 在第 2 个、d 在第 4 个整数
-    privateKey(b64) {
-        const buf = B64.decode(b64);
-        const outer = this.read(buf, 0);
-        const ver = this.read(buf, outer.start);
-        const alg = this.read(buf, ver.end);
-        const oct = this.read(buf, alg.end);
-        const inner = buf.subarray(oct.start, oct.end);
-        const ints = this.ints(inner, this.read(inner, 0).start, inner.length);
-        return { n: Num.fromBytes(ints[1]), d: Num.fromBytes(ints[3]) };
-    }
-};
-
-const Keys = (() => {
-    const pub = Asn1.publicKey(RSA_PUB);
-    const pri = Asn1.privateKey(RSA_PRI);
-    const size = key => `${key.n.toString(16)}`.length / 2 | 0;
-    return {
-        pub: { n: pub.n, e: pub.e, size: size(pub) },
-        pri: { n: pri.n, d: pri.d, size: size(pri) }
-    };
-})();
+//AES-ECB + PKCS7，返回原始字节
+function AesEncrypt(plainBytes, keyStr) {
+    const ks = KeySchedule(Utf8Bytes(keyStr));
+    const padLen = 16 - (plainBytes.length % 16);
+    const buf = new Uint8Array(plainBytes.length + padLen);
+    buf.set(plainBytes);
+    for (let i = plainBytes.length; i < buf.length; i++) buf[i] = padLen;
+    for (let i = 0; i < buf.length; i += 16) EncBlock(buf.subarray(i, i + 16), ks);
+    return buf;
+}
+function AesDecrypt(b64OrBytes, keyStr) {
+    const raw = typeof b64OrBytes === "string" ? B64ToBytes(b64OrBytes.trim()) : b64OrBytes;
+    const ks = KeySchedule(Utf8Bytes(keyStr));
+    const buf = new Uint8Array(raw);
+    for (let i = 0; i < buf.length; i += 16) DecBlock(buf.subarray(i, i + 16), ks);
+    let len = buf.length;
+    const pad = buf[len - 1];
+    if (pad > 0 && pad <= 16 && pad <= len) len -= pad;
+    return Utf8BytesToString(buf.subarray(0, len));
+}
 
 //RSA PKCS#1 v1.5
-const Rsa = {
-    encrypt(msg, which) {
-        const key = Keys[which];
-        const ps = new Uint8Array(key.size - msg.length - 3);
-        for (let i = 0; i < ps.length; i++) {
-            let v = 0;
-            while (!v) v = Math.floor(Math.random() * 255);
-            ps[i] = v;
-        }
-        const em = new Uint8Array(key.size);
-        em[1] = 2;
-        em.set(ps, 2);
-        em[2 + ps.length] = 0;
-        em.set(msg, 3 + ps.length);
-        return Num.toBytes(Num.modPow(Num.fromBytes(em), key.e, key.n), key.size);
-    },
-    //跳过 00 02 … 00 的填充，返回正文
-    decrypt(cipher, which) {
-        const key = Keys[which];
-        const em = Num.toBytes(Num.modPow(Num.fromBytes(cipher), key.d, key.n), key.size);
-        let i = 2;
-        while (i < em.length && em[i] !== 0) i++;
-        return em.subarray(i + 1);
+function RsaEncrypt(msgBytes, key) {
+    const size = key.size, ps = new Uint8Array(size - msgBytes.length - 3);
+    for (let i = 0; i < ps.length; i++) { let v = 0; while (!v) v = Math.floor(Math.random() * 255); ps[i] = v; }
+    const em = new Uint8Array(size);
+    em[0] = 0, em[1] = 2;
+    em.set(ps, 2);
+    em[2 + ps.length] = 0;
+    em.set(msgBytes, 3 + ps.length);
+    return BigToBytes(ModPow(BytesToBig(em), key.e, key.n), size);
+}
+function RsaDecrypt(ctBytes, key) {
+    const size = key.size;
+    const em = BigToBytes(ModPow(BytesToBig(ctBytes), key.d, key.n), size);
+    let i = 2;
+    while (i < em.length && em[i] !== 0) i++;
+    return em.subarray(i + 1);
+}
+
+//BigInt
+function BytesToBig(b) { let r = 0n; for (let i = 0; i < b.length; i++) r = (r << 8n) | BigInt(b[i]); return r; }
+function BigToBytes(v, len) { const out = new Uint8Array(len); for (let i = len - 1; i >= 0; i--) { out[i] = Number(v & 255n); v >>= 8n; } return out; }
+function ModPow(b, e, m) { let r = 1n; b %= m; while (e > 0n) { if (e & 1n) r = r * b % m; e >>= 1n; b = b * b % m; } return r; }
+
+//DER：只取需要的整数
+function DerRead(buf, pos) {
+    const tag = buf[pos];
+    let len = buf[pos + 1], p = pos + 2;
+    if (len & 0x80) {
+        const n = len & 0x7f; len = 0;
+        for (let i = 0; i < n; i++) len = (len << 8) | buf[p++];
     }
-};
-
-/* ------------------------------ 展示 ------------------------------ */
-
-function emit(line) {
-    const text = `${line}`.trim();
-    if (!text) return;
-    $.log(text);
-    ctx.lines.push(text);
+    return { tag, len, start: p, end: p + len };
 }
-
-function money(v) {
-    if (v === null || v === undefined || v === "") return "0.00";
-    const n = Number(v);
-    return isNaN(n) ? `${v}` : n.toFixed(2);
-}
-
-function debugLog(tag, payload) {
-    if (!ctx.debug) return;
-    console.log(`[调试] ${tag} ${typeof payload === "string" ? payload : JSON.stringify(payload)}`);
-}
-
-/* ------------------------------ 抓凭证 ------------------------------ */
-
-//鉴权字段可能在请求头、链接参数或解密后的请求体里，按顺序找一遍
-const TokenKeys = ["token", "authorization", "x-token", "access-token", "accesstoken", "user-token", "usertoken", "auth-token", "waimai-token"];
-
-//静态资源与埋点请求没有凭证价值：clklog 链接里的 token 是项目号，不是用户凭证
-const StaticPath = /\.(js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|map|mp4|json)(\?|$)/i;
-const QuietHost = /^https?:\/\/(clklog|cdn|res|static)\./i;
-//只认 App 业务接口，这三个域名才会带用户 token
-const ApiHost = /^https?:\/\/wm(app-api|app-api-v2|h5)\.waimaimingtang\.com(:\d+)?\//i;
-
-function cleanToken(v) {
-    return `${v || ""}`.replace(/^Bearer\s+/i, "").trim();
-}
-
-//余额接口把 userId 拼在路径里，抓包时是最稳的 uid 来源
-function uidFromUrl(url) {
-    const m = /\/fission\/account\/balance\/([^\/?#]+)/i.exec(`${url || ""}`);
-    if (!m) return "";
-    try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
-}
-
-function pickToken(header, url, params) {
-    for (const k of TokenKeys) {
-        const t = cleanToken(header[k]);
-        if (t) return t;
+function DerInts(buf, start, end) {
+    const list = [];
+    let p = start;
+    while (p < end) {
+        const node = DerRead(buf, p);
+        if (node.tag === 0x02) list.push(buf.subarray(node.start, node.end));
+        p = node.end;
     }
-    //H5 侧凭证放在 Cookie 里，形如 token=xxx; uid=yyy
-    const cookie = `${header["cookie"] || ""}`;
-    if (cookie) {
-        for (const part of cookie.split(/;\s*/)) {
-            const i = part.indexOf("=");
-            if (i < 0) continue;
-            if (/token$/i.test(part.slice(0, i).trim())) return cleanToken(part.slice(i + 1));
-        }
-    }
-    const m = /[?&](?:token|access_token|accessToken)=([^&#]+)/i.exec(`${url || ""}`);
-    if (m) {
-        try { return cleanToken(decodeURIComponent(m[1])); } catch (e) { return cleanToken(m[1]); }
-    }
-    for (const k of TokenKeys) {
-        const t = cleanToken(params?.[k]);
-        if (t) return t;
-    }
-    return "";
+    return list;
+}
+function ReadPublicKey(b64) {
+    const buf = B64ToBytes(b64);
+    const outer = DerRead(buf, 0);
+    const alg = DerRead(buf, outer.start);
+    const bit = DerRead(buf, alg.end);
+    const inner = buf.subarray(bit.start + 1, bit.end);
+    const ints = DerInts(inner, DerRead(inner, 0).start, inner.length);
+    return { n: BytesToBig(ints[0]), e: BytesToBig(ints[1]) };
+}
+function ReadPrivateKey(b64) {
+    const buf = B64ToBytes(b64);
+    const outer = DerRead(buf, 0);
+    const ver = DerRead(buf, outer.start);
+    const alg = DerRead(buf, ver.end);
+    const oct = DerRead(buf, alg.end);
+    const inner = buf.subarray(oct.start, oct.end);
+    const ints = DerInts(inner, DerRead(inner, 0).start, inner.length);
+    return { n: BytesToBig(ints[1]), d: BytesToBig(ints[3]) };
 }
 
-//静默记下最近一次命中的接口：自检里能看到 Loon 到底有没有触发脚本，不弹通知
-function markLast(url, hasToken) {
-    const m = /^https?:\/\/([^/?#]+)([^?#]*)/i.exec(`${url || ""}`);
-    $.setjson({ host: m?.[1] || "", path: m?.[2] || "", token: Boolean(hasToken), at: Date.now() }, LastName);
-}
+/* ------------------------------ 工具区 ------------------------------ */
 
-async function saveCredential() {
-    const req = typeof $request !== "undefined" ? $request : {};
-    const method = `${req.method || "GET"}`.toUpperCase();
-    const url = `${req.url || ""}`;
-    if (method === "OPTIONS") return;
-
-    //先按域名排掉埋点、CDN 与静态资源：clklog 链接里的 token 是项目号，不是用户凭证
-    if (!ApiHost.test(url) || QuietHost.test(url) || StaticPath.test(url)) return;
-
-    const header = lowerKeys(req.headers || {});
-    //明文接口的请求体是 base64({"json": AES(body)})，解开能拿到 userId 与手机号
-    let params = {};
-    try { params = parseJson(Aes.decrypt(bodyObject(req.body).json || "", App.h5Key)) || {}; } catch (e) { params = {}; }
-    if (!header["x-device-id"] && params.equipmentId) header["x-device-id"] = `${params.equipmentId}`;
-
-    const token = pickToken(header, url, params);
-    markLast(url, Boolean(token));
-    if (!token) return;   //业务请求头里没有 token 就是没登录，等下一次请求
-
-    //H5 的 cookie 凭证优先级低于 App 接口，已有账号就不再重复写入
-    if (/^https?:\/\/wmh5\./i.test(url) && ctx.saved.length) return;
-
-    //uid 三处兜底：余额接口路径 → v1 请求体解密 → 登录请求体
-    const uid = String(params.userId || uidFromUrl(url) || "");
-    const phone = params.phoneNumber ? String(params.phoneNumber) : "";
-
-    //并发请求可能各自读到旧数据，保存前重新读一次，尽量不互相覆盖
-    ctx.saved = dedupeById(freshSaved());
-
-    //带 token 就能签到；uid 形如 20230721041426-a387766ddc_user，够长才算完整凭证
-    const weak = !(phone || /^[0-9A-Za-z][0-9A-Za-z\-_]{7,}$/.test(uid));
-    const devId = `${header["x-device-id"] || header["x-ios-device-id"] || ""}`;
-
-    //认领顺序：uid → token → 手机号 → 同设备的待补全记录，不再用「只有一个账号」兜底
-    const byId = uid ? ctx.saved.find(e => String(e.userId || "") === uid) : null;
-    const byToken = ctx.saved.find(e => e.token === token);
-    const byMobile = phone ? ctx.saved.find(e => `${e.mobile || ""}` === phone) : null;
-    const byDevice = weak && devId ? ctx.saved.find(e => e.weak && e.deviceId === devId) : null;
-    const old = byId || byToken || byMobile || byDevice || null;
-
-    const before = old ? { userId: old.userId || "", mobile: old.mobile || "" } : null;
-
-    //服务端不下发昵称；本次拿到的字段覆盖，没拿到的保留旧值，占位名不入库
-    const next = old ? { ...old } : {};
-    next.token = token;
-    next.src = (/^https?:\/\/([^\/?#]+)/i.exec(url) || [])[1] || next.src || "";
-    next.deviceId = devId || next.deviceId || uuid();
-    next.appVersion = header["appversion"] || next.appVersion || App.version;
-    next.cityCode = header["city-code"] || next.cityCode || "";
-    if (uid && !(/^\d+$/.test(`${next.userId || ""}`) && !/^\d+$/.test(uid))) next.userId = uid;
-    const city = params.city || decodeURIComponent(header["city"] || "") || next.city || "信阳市";
-    next.city = city;
-    if (phone) next.mobile = phone;
-    next.userName = "";
-    //只有「没手机号且没存过 uid」才算待补全，避免 v2 请求把已有 uid 的记录打回半成品
-    next.weak = weak && !next.mobile && !/^[0-9A-Za-z][0-9A-Za-z\-_]{7,}$/.test(`${next.userId || ""}`);
-
-    if (old) Object.assign(old, next);
-    else ctx.saved.push(next);
-    ctx.saved = prune(ctx.saved);
-    $.setjson(ctx.saved, CkName);
-
-    //仅首次拿到账号标识、或本次补齐了手机号/UID 才通知，token 刷新静默保存
-    const grew = (!before && (weak || Boolean(uid || phone))) || (before && ((!before.mobile && next.mobile) || (!before.userId && next.userId)));
-    if (!grew) return;
-
-    if (throttled(next.token)) return;
-
-    const tip = [
-        next.weak ? "token 已存 ｜ uid 待补全" : `uid ${shortUid(next.userId)}`,
-        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : ""
-    ].filter(Boolean).join(" ｜ ");
-    $.msg($.name, before ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
-}
-
-/* ------------------------------ 工具 ------------------------------ */
-
-//账户标识：uid 缩写（20230721041426-a387766ddc_user → a387766ddc），没有 uid 才退回手机号/token
-function accountName(user) {
-    const id = shortUid(user.userId);
-    if (id) return id;
-    if (user.mobile) return maskPhone(user.mobile);
-    if (user.token) return `${`${user.token}`.slice(0, 4)}…`;
-    return `账号${user.index || 1}`;
-}
-
-function maskPhone(phone) {
-    const s = String(phone || "");
-    if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
-    return s;
-}
-
-//uid 缩写：去掉 _user 尾巴，取短横线后的末段（20230721041426-a387766ddc_user → a387766ddc）
-function shortUid(uid) {
-    const s = `${uid || ""}`.replace(/_user$/i, "").trim();
-    if (!s) return "";
-    const tail = s.split("-").pop() || s;
-    return tail.length > 10 ? tail.slice(-10) : tail;
-}
-
-//同一账号合并成一条：有 userId 按 userId 归一，无则按 token；占位名视为空
-function dedupeById(list) {
-    const out = [];
-    for (const item of list || []) {
-        if (!item || typeof item !== "object") continue;
-        if (!item.token) continue;
-        //清掉历史遗留的埋点/CDN 伪凭证（来源不是 App 业务域名的一律丢掉）
-        if (item.src && !/^wm(app-api|app-api-v2|h5)\./i.test(`${item.src}`)) continue;
-        const key = String(item.userId || "") || `token:${item.token}`;
-        const hit = out.findIndex(e => (String(e.userId || "") || `token:${e.token}`) === key);
-        if (hit < 0) { item.userName = cleanName(item.userName); out.push(item); continue; }
-        const prev = out[hit];
-        const merged = { ...prev, ...item };
-        merged.userName = cleanName(prev.userName) || cleanName(item.userName);
-        out[hit] = merged;
-    }
-    return mergeByMobile(out);
-}
-
-//合并同手机号记录；同一 token 只留一条，弱凭证保留（签到靠 token 就够）
-function prune(list) {
-    const merged = mergeByMobile(list);
-    const out = [];
-    for (const item of merged) {
-        const hit = out.findIndex(e => e.token === item.token);
-        if (hit < 0) { out.push(item); continue; }
-        out[hit] = { ...out[hit], ...item, weak: Boolean(out[hit].weak && item.weak) };
-    }
+function Utf8Bytes(str) {
+    const bin = unescape(encodeURIComponent(str));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
 }
-
-//同一手机号就是同一账号：App 与 H5 两套标识会各建一条，合并成一条并保留数字 uid
-function mergeByMobile(list) {
-    const out = [];
-    for (const item of list) {
-        const mobile = `${item.mobile || ""}`;
-        const hit = mobile ? out.findIndex(e => `${e.mobile || ""}` === mobile) : -1;
-        if (hit < 0) { out.push(item); continue; }
-        const prev = out[hit];
-        const merged = { ...prev, ...item };
-        const prevId = `${prev.userId || ""}`, nextId = `${item.userId || ""}`;
-        merged.userId = /^\d+$/.test(prevId) ? prevId : (/^\d+$/.test(nextId) ? nextId : nextId || prevId);
-        merged.userName = cleanName(prev.userName) || cleanName(item.userName);
-        out[hit] = merged;
-    }
-    return out;
-}
-
-function cleanName(name) {
-    const s = `${name || ""}`.trim();
-    return /^账号\d+$/.test(s) ? "" : s;
-}
-
-//同一账号半小时内只提示一次，避免同一轮并发请求弹一堆
-function throttled(key) {
-    const map = parseJson($.getdata(NotifyName)) || {};
-    const now = Date.now();
-    Object.keys(map).forEach(k => {
-        if (now - map[k] > 24 * 3600 * 1000) delete map[k];
-    });
-    if (map[key] && now - map[key] < 30 * 60 * 1000) return true;
-    map[key] = now;
-    $.setjson(map, NotifyName);
-    return false;
-}
-
-function freshSaved() {
-    return parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [];
-}
-
-function parseJson(text) {
-    try { return JSON.parse(text); } catch (e) { return null; }
-}
-
-function lowerKeys(obj) {
-    if (!obj) return {};
-    return Object.keys(obj).reduce((acc, k) => (acc[k.toLowerCase()] = obj[k], acc), {});
-}
-
-function randStr(n) {
-    const table = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+function Utf8BytesToString(bytes) {
     let s = "";
-    for (let i = 0; i < n; i++) s += table.charAt(Math.floor(Math.random() * table.length));
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
+}
+function BytesToB64(bytes) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s);
+}
+function B64ToBytes(b64) {
+    const bin = atob(`${b64}`.replace(/-/g, "+").replace(/_/g, "/"));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+}
+function RandStr(n) {
+    const t = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let s = "";
+    for (let i = 0; i < n; i++) s += t.charAt(Math.floor(Math.random() * t.length));
     return s;
 }
-
 function uuid() {
     return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
         const r = Math.random() * 16 | 0;
         return (c === "x" ? r : (r & 3 | 8)).toString(16).toUpperCase();
     });
 }
+function num(v) {
+    if (v === null || v === undefined || v === "") return "0.00";
+    const n = Number(v);
+    return isNaN(n) ? `${v}` : n.toFixed(2);
+}
+//每日签到金币任务进度
+function signTaskLine(d) {
+    const task = (d.signInTaskList || [])[0];
+    if (!task) return "";
+    const parts = [];
+    if (task.targetCount) parts.push(`签到进度 ${task.nowCount ?? 0}/${task.targetCount} 天`);
+    const days = task.continuousSignInDays ?? 0;
+    const tier = (task.continuousRewardTiers || []).find(e => !e.claimed && e.days > days);
+    if (tier) parts.push(`再签 ${tier.days - days} 天得 ${tier.awardNumber} 金币`);
+    return parts.join(" ｜ ");
+}
+function DoubleLog(...t) {
+    $.log(...t);
+    $.notifyMsg.push(t.join(" "));
+}
+function debug(t, tag) {
+    if (`${$.is_debug}` === "true") console.log(`[调试] ${tag} ${typeof t === "string" ? t : JSON.stringify(t)}`);
+}
+function sendMsg(msg) {
+    if (!msg) return;
+    $.msg($.name, $.title, msg);
+}
+
+/* ------------------------------ 抓凭证 ------------------------------ */
+async function getCookie() {
+    if (typeof $request !== "undefined" && $request.method === 'OPTIONS') return;
+    const header = ObjectKeys2LowerCase(typeof $request !== "undefined" ? $request.headers : {}) ?? {};
+    if (!header["token"]) throw new Error("这次没拿到凭证，进「我的」页面再刷一次");
+
+    const reqBody = BodyObj($request?.body);
+    const params = $.toObj(AesDecrypt(reqBody.json || "", H5Key)) || {};
+    const resBody = BodyObj(typeof $response !== "undefined" ? $response?.body : "");
+    const info = $.toObj(AesDecrypt(resBody.data || "", H5Key)) || {};
+
+    const newData = {
+        "userId": params.userId || "",
+        "token": header["token"],
+        "city": params.city || "信阳市",
+        "userName": (`${info?.nickName || ""}`.trim()) || info?.phoneNumber || `账号${userCookie.length + 1}`,
+        "deviceId": header["x-device-id"] || uuid()
+    };
+    if (!newData.userId) throw new Error("凭证里没读到账号，进「我的」页面再刷一次");
+
+    const index = userCookie.findIndex(e => e.userId == newData.userId);
+    const isUpdate = index >= 0;
+    isUpdate ? userCookie[index] = newData : userCookie.push(newData);
+
+    $.setjson(userCookie, ckName);
+    const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");
+    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+}
+
+//请求/响应体可能是明文 JSON，也可能是 base64 后的 JSON
+function BodyObj(raw) {
+    const text = `${raw ?? ""}`.trim();
+    if (!text) return {};
+    const direct = $.toObj(text);
+    if (direct) return direct;
+    try { return $.toObj(Utf8BytesToString(B64ToBytes(text))) || {}; } catch (e) { return {}; }
+}
+
+function ObjectKeys2LowerCase(obj) {
+    if (!obj) return {};
+    return Object.keys(obj).reduce((a, k) => (a[k.toLowerCase()] = obj[k], a), {});
+}
 
 /* ------------------------------ 启动 ------------------------------ */
-
 (async () => {
     if (typeof $request !== "undefined" || typeof $response !== "undefined") {
-        await saveCredential();
-        return;
+        await getCookie();
+    } else {
+        $.userList = userCookie.map(e => new UserInfo(e));
+        if (!$.userList.length) {
+            $.msg($.name, "⛔️ 没有凭证", "打开 App 进「我的」页面抓一次凭证");
+            return;
+        }
+        await main();
     }
-    //加载时把合并、清理后的结果写回，旧的重复条目不再留着
-    const stored = parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [];
-    if (stored.length !== ctx.saved.length) $.setjson(ctx.saved, CkName);
-
-    const users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
-    if (!users.length) {
-        $.msg($.name, "⛔️ 没有凭证", "打开 App 进「我的」页面抓一次凭证");
-        return;
-    }
-    await run(users);
 })().catch(e => {
     $.msg($.name, "⛔️ 运行出错", `${e?.message || e}`);
-}).finally(() => $.done());
-function Env(name, opts) {
-  class Http {
-    constructor(env) {
-      this.env = env
-    }
-
-    send(opts, method = 'GET') {
-      opts = typeof opts === 'string' ? { url: opts } : opts
-      let sender = this.get
-      if (method === 'POST') {
-        sender = this.post
-      }
-
-      const delayPromise = (promise, delay = 1000) => {
-        return Promise.race([
-          promise,
-          new Promise((resolve, reject) => {
-            setTimeout(() => {
-              reject(new Error('请求超时'))
-            }, delay)
-          })
-        ])
-      }
-
-      const call = new Promise((resolve, reject) => {
-        sender.call(this, opts, (err, resp, body) => {
-          if (err) reject(err)
-          else resolve(resp)
-        })
-      })
-
-      return opts.timeout ? delayPromise(call, opts.timeout) : call
-    }
-
-    get(opts) {
-      return this.send.call(this.env, opts)
-    }
-
-    post(opts) {
-      return this.send.call(this.env, opts, 'POST')
-    }
-  }
-
-  return new (class {
-    constructor(name, opts) {
-      this.logLevels = { debug: 0, info: 1, warn: 2, error: 3 }
-      this.logLevelPrefixs = {
-        debug: '[DEBUG] ',
-        info: '[INFO] ',
-        warn: '[WARN] ',
-        error: '[ERROR] '
-      }
-      this.logLevel = 'info'
-      this.name = name
-      this.http = new Http(this)
-      this.data = null
-      this.dataFile = 'box.dat'
-      this.logs = []
-      this.isMute = false
-      this.isNeedRewrite = false
-      this.logSeparator = '\n'
-      this.encoding = 'utf-8'
-      this.startTime = new Date().getTime()
-      Object.assign(this, opts)
-      this.log('', `🔔${this.name}, 开始!`)
-    }
-
-    getEnv() {
-      if ('undefined' !== typeof Egern) return 'Egern'
-      if ('undefined' !== typeof $environment && $environment['surge-version'])
-        return 'Surge'
-      if ('undefined' !== typeof $environment && $environment['stash-version'])
-        return 'Stash'
-      if ('undefined' !== typeof module && !!module.exports) return 'Node.js'
-      if ('undefined' !== typeof $task) return 'Quantumult X'
-      if ('undefined' !== typeof $loon) return 'Loon'
-      if ('undefined' !== typeof $rocket) return 'Shadowrocket'
-    }
-
-    isNode() {
-      return 'Node.js' === this.getEnv()
-    }
-
-    isQuanX() {
-      return 'Quantumult X' === this.getEnv()
-    }
-
-    isSurge() {
-      return 'Surge' === this.getEnv()
-    }
-
-    isLoon() {
-      return 'Loon' === this.getEnv()
-    }
-
-    isShadowrocket() {
-      return 'Shadowrocket' === this.getEnv()
-    }
-
-    isStash() {
-      return 'Stash' === this.getEnv()
-    }
-
-    isEgern() {
-      return 'Egern' === this.getEnv()
-    }
-
-    toObj(str, defaultValue = null) {
-      try {
-        return JSON.parse(str)
-      } catch {
-        return defaultValue
-      }
-    }
-
-    toStr(obj, defaultValue = null, ...args) {
-      try {
-        return JSON.stringify(obj, ...args)
-      } catch {
-        return defaultValue
-      }
-    }
-
-    getjson(key, defaultValue) {
-      let json = defaultValue
-      const val = this.getdata(key)
-      if (val) {
-        try {
-          json = JSON.parse(this.getdata(key))
-        } catch {}
-      }
-      return json
-    }
-
-    setjson(val, key) {
-      try {
-        return this.setdata(JSON.stringify(val), key)
-      } catch {
-        return false
-      }
-    }
-
-    getScript(url) {
-      return new Promise((resolve) => {
-        this.get({ url }, (err, resp, body) => resolve(body))
-      })
-    }
-
-    runScript(script, runOpts) {
-      return new Promise((resolve) => {
-        let httpapi = this.getdata('@chavy_boxjs_userCfgs.httpapi')
-        httpapi = httpapi ? httpapi.replace(/\n/g, '').trim() : httpapi
-        let httpapi_timeout = this.getdata(
-          '@chavy_boxjs_userCfgs.httpapi_timeout'
-        )
-        httpapi_timeout = httpapi_timeout ? httpapi_timeout * 1 : 20
-        httpapi_timeout =
-          runOpts && runOpts.timeout ? runOpts.timeout : httpapi_timeout
-        const [key, addr] = httpapi.split('@')
-        const opts = {
-          url: `http://${addr}/v1/scripting/evaluate`,
-          body: {
-            script_text: script,
-            mock_type: 'cron',
-            timeout: httpapi_timeout
-          },
-          headers: {
-            'X-Key': key,
-            'Accept': '*/*'
-          },
-          policy: 'DIRECT',
-          timeout: httpapi_timeout
-        }
-        this.post(opts, (err, resp, body) => resolve(body))
-      }).catch((e) => this.logErr(e))
-    }
-
-    loaddata() {
-      if (this.isNode()) {
-        this.fs = this.fs ? this.fs : require('fs')
-        this.path = this.path ? this.path : require('path')
-        const curDirDataFilePath = this.path.resolve(this.dataFile)
-        const rootDirDataFilePath = this.path.resolve(
-          process.cwd(),
-          this.dataFile
-        )
-        const isCurDirDataFile = this.fs.existsSync(curDirDataFilePath)
-        const isRootDirDataFile =
-          !isCurDirDataFile && this.fs.existsSync(rootDirDataFilePath)
-        if (isCurDirDataFile || isRootDirDataFile) {
-          const datPath = isCurDirDataFile
-            ? curDirDataFilePath
-            : rootDirDataFilePath
-          try {
-            return JSON.parse(this.fs.readFileSync(datPath))
-          } catch (e) {
-            return {}
-          }
-        } else return {}
-      } else return {}
-    }
-
-    writedata() {
-      if (this.isNode()) {
-        this.fs = this.fs ? this.fs : require('fs')
-        this.path = this.path ? this.path : require('path')
-        const curDirDataFilePath = this.path.resolve(this.dataFile)
-        const rootDirDataFilePath = this.path.resolve(
-          process.cwd(),
-          this.dataFile
-        )
-        const isCurDirDataFile = this.fs.existsSync(curDirDataFilePath)
-        const isRootDirDataFile =
-          !isCurDirDataFile && this.fs.existsSync(rootDirDataFilePath)
-        const jsondata = JSON.stringify(this.data)
-        if (isCurDirDataFile) {
-          this.fs.writeFileSync(curDirDataFilePath, jsondata)
-        } else if (isRootDirDataFile) {
-          this.fs.writeFileSync(rootDirDataFilePath, jsondata)
-        } else {
-          this.fs.writeFileSync(curDirDataFilePath, jsondata)
-        }
-      }
-    }
-
-    lodash_get(source, path, defaultValue = undefined) {
-      const paths = path.replace(/\[(\d+)\]/g, '.$1').split('.')
-      let result = source
-      for (const p of paths) {
-        result = Object(result)[p]
-        if (result === undefined) {
-          return defaultValue
-        }
-      }
-      return result
-    }
-
-    lodash_set(obj, path, value) {
-      if (Object(obj) !== obj) return obj
-      if (!Array.isArray(path)) path = path.toString().match(/[^.[\]]+/g) || []
-      path
-        .slice(0, -1)
-        .reduce(
-          (a, c, i) =>
-            Object(a[c]) === a[c]
-              ? a[c]
-              : (a[c] = Math.abs(path[i + 1]) >> 0 === +path[i + 1] ? [] : {}),
-          obj
-        )[path[path.length - 1]] = value
-      return obj
-    }
-
-    getdata(key) {
-      let val = this.getval(key)
-      // 如果以 @
-      if (/^@/.test(key)) {
-        const [, objkey, paths] = /^@(.*?)\.(.*?)$/.exec(key)
-        const objval = objkey ? this.getval(objkey) : ''
-        if (objval) {
-          try {
-            const objedval = JSON.parse(objval)
-            val = objedval ? this.lodash_get(objedval, paths, '') : val
-          } catch (e) {
-            val = ''
-          }
-        }
-      }
-      return val
-    }
-
-    setdata(val, key) {
-      let issuc = false
-      if (/^@/.test(key)) {
-        const [, objkey, paths] = /^@(.*?)\.(.*?)$/.exec(key)
-        const objdat = this.getval(objkey)
-        const objval = objkey
-          ? objdat === 'null'
-            ? null
-            : objdat || '{}'
-          : '{}'
-        try {
-          const objedval = JSON.parse(objval)
-          this.lodash_set(objedval, paths, val)
-          issuc = this.setval(JSON.stringify(objedval), objkey)
-        } catch (e) {
-          const objedval = {}
-          this.lodash_set(objedval, paths, val)
-          issuc = this.setval(JSON.stringify(objedval), objkey)
-        }
-      } else {
-        issuc = this.setval(val, key)
-      }
-      return issuc
-    }
-
-    getval(key) {
-      switch (this.getEnv()) {
-        case 'Surge':
-        case 'Loon':
-        case 'Stash':
-        case 'Shadowrocket':
-        case 'Egern':
-          return $persistentStore.read(key)
-        case 'Quantumult X':
-          return $prefs.valueForKey(key)
-        case 'Node.js':
-          this.data = this.loaddata()
-          return this.data[key]
-        default:
-          return (this.data && this.data[key]) || null
-      }
-    }
-
-    setval(val, key) {
-      switch (this.getEnv()) {
-        case 'Surge':
-        case 'Loon':
-        case 'Stash':
-        case 'Shadowrocket':
-        case 'Egern':
-          return $persistentStore.write(val, key)
-        case 'Quantumult X':
-          return $prefs.setValueForKey(val, key)
-        case 'Node.js':
-          this.data = this.loaddata()
-          this.data[key] = val
-          this.writedata()
-          return true
-        default:
-          return (this.data && this.data[key]) || null
-      }
-    }
-
-    initGotEnv(opts) {
-      this.got = this.got ? this.got : require('got')
-      this.cktough = this.cktough ? this.cktough : require('tough-cookie')
-      this.ckjar = this.ckjar ? this.ckjar : new this.cktough.CookieJar()
-      if (opts) {
-        opts.headers = opts.headers ? opts.headers : {}
-        if (opts) {
-          opts.headers = opts.headers ? opts.headers : {}
-          if (
-            undefined === opts.headers.cookie &&
-            undefined === opts.headers.Cookie &&
-            undefined === opts.cookieJar
-          ) {
-            opts.cookieJar = this.ckjar
-          }
-        }
-        if (undefined === opts.agent) {
-          const agent = this.getProxyAgent(opts.url)
-          if (agent) opts.agent = agent
-        }
-      }
-    }
-
-    // 读取 HTTP_PROXY / HTTPS_PROXY / NO_PROXY 环境变量, 依赖 hpagent
-    getProxyAgent(url) {
-      const env = process.env
-      if (undefined === this.proxyAgent) {
-        this.proxyAgent = null
-        const httpProxy = env.http_proxy || env.HTTP_PROXY
-        const httpsProxy = env.https_proxy || env.HTTPS_PROXY
-        if (httpProxy || httpsProxy) {
-          try {
-            const { HttpProxyAgent, HttpsProxyAgent } = require('hpagent')
-            this.proxyAgent = {}
-            if (httpProxy)
-              this.proxyAgent.http = new HttpProxyAgent({ proxy: httpProxy })
-            if (httpsProxy)
-              this.proxyAgent.https = new HttpsProxyAgent({ proxy: httpsProxy })
-          } catch (e) {
-            this.proxyAgent = null
-            this.log(
-              '',
-              `❗️${this.name}, 代理未生效!`,
-              e.code === 'MODULE_NOT_FOUND'
-                ? '请先安装依赖: npm i hpagent'
-                : e.message
-            )
-          }
-        }
-      }
-      if (!this.proxyAgent) return
-      const noProxy = env.no_proxy || env.NO_PROXY
-      if (noProxy) {
-        let hostname, port
-        try {
-          const u = new URL(String(url))
-          hostname = u.hostname
-          port = u.port || (u.protocol === 'https:' ? '443' : '80')
-        } catch {
-          return this.proxyAgent
-        }
-        const isBypass = noProxy
-          .split(/[\s,]+/)
-          .filter(Boolean)
-          .some((rule) => {
-            if (rule === '*') return true
-            const [ruleHost, rulePort] = rule.split(':')
-            if (rulePort && rulePort !== port) return false
-            const domain = ruleHost.replace(/^\*?\./, '')
-            return hostname === domain || hostname.endsWith(`.${domain}`)
-          })
-        if (isBypass) return
-      }
-      return this.proxyAgent
-    }
-
-    get(request, callback = () => {}) {
-      if (request.headers) {
-        delete request.headers['Content-Type']
-        delete request.headers['Content-Length']
-
-        // HTTP/2 全是小写
-        delete request.headers['content-type']
-        delete request.headers['content-length']
-      }
-      if (request.params) {
-        request.url += '?' + this.queryStr(request.params)
-      }
-      // followRedirect 禁止重定向
-      if (
-        typeof request.followRedirect !== 'undefined' &&
-        !request['followRedirect']
-      ) {
-        if (this.isSurge() || this.isLoon()) request['auto-redirect'] = false // Surge & Loon
-        if (this.isQuanX())
-          request.opts
-            ? (request['opts']['redirection'] = false)
-            : (request.opts = { redirection: false }) // Quantumult X
-      }
-      switch (this.getEnv()) {
-        case 'Surge':
-        case 'Loon':
-        case 'Stash':
-        case 'Shadowrocket':
-        case 'Egern':
-        default:
-          if (this.isSurge() && this.isNeedRewrite) {
-            request.headers = request.headers || {}
-            Object.assign(request.headers, { 'X-Surge-Skip-Scripting': false })
-          }
-          $httpClient.get(request, (err, resp, body) => {
-            if (!err && resp) {
-              resp.body = body
-              resp.statusCode = resp.status ? resp.status : resp.statusCode
-              resp.status = resp.statusCode
-            }
-            callback(err, resp, body)
-          })
-          break
-        case 'Quantumult X':
-          if (this.isNeedRewrite) {
-            request.opts = request.opts || {}
-            Object.assign(request.opts, { hints: false })
-          }
-          $task.fetch(request).then(
-            (resp) => {
-              const {
-                statusCode: status,
-                statusCode,
-                headers,
-                body,
-                bodyBytes
-              } = resp
-              callback(
-                null,
-                { status, statusCode, headers, body, bodyBytes },
-                body,
-                bodyBytes
-              )
-            },
-            (err) => callback((err && err.error) || 'UndefinedError')
-          )
-          break
-        case 'Node.js':
-          let iconv = require('iconv-lite')
-          this.initGotEnv(request)
-          this.got(request)
-            .on('redirect', (resp, nextOpts) => {
-              try {
-                const currentUrl =
-                  resp.url ||
-                  resp.request?.requestUrl ||
-                  resp.request?.options?.url ||
-                  nextOpts.url
-                const setCookie = resp.headers?.['set-cookie']
-                const cookieList = Array.isArray(setCookie)
-                  ? setCookie
-                  : [setCookie]
-                for (const ck of cookieList) {
-                  try {
-                    if (ck && currentUrl) {
-                      this.ckjar.setCookieSync(ck, String(currentUrl))
-                    }
-                  } catch (e) {
-                    this.logErr(e)
-                  }
-                }
-                nextOpts.cookieJar = this.ckjar
-              } catch (e) {
-                this.logErr(e)
-              }
-              // this.ckjar.setCookieSync(resp.headers['set-cookie'].map(Cookie.parse).toString())
-            })
-            .then(
-              (resp) => {
-                const {
-                  statusCode: status,
-                  statusCode,
-                  headers,
-                  rawBody
-                } = resp
-                const body = iconv.decode(rawBody, this.encoding)
-                callback(
-                  null,
-                  { status, statusCode, headers, rawBody, body },
-                  body
-                )
-              },
-              (err) => {
-                const { message: error, response: resp } = err
-                callback(
-                  error,
-                  resp,
-                  resp && iconv.decode(resp.rawBody, this.encoding)
-                )
-              }
-            )
-          break
-      }
-    }
-
-    post(request, callback = () => {}) {
-      const method = request.method
-        ? request.method.toLocaleLowerCase()
-        : 'post'
-
-      // 如果指定了请求体, 但没指定 `Content-Type`、`content-type`, 则自动生成。
-      if (
-        request.body &&
-        request.headers &&
-        !request.headers['Content-Type'] &&
-        !request.headers['content-type']
-      ) {
-        // HTTP/1、HTTP/2 都支持小写 headers
-        request.headers['content-type'] = 'application/x-www-form-urlencoded'
-      }
-      // 为避免指定错误 `content-length` 这里删除该属性，由工具端 (HttpClient) 负责重新计算并赋值
-      if (request.headers) {
-        delete request.headers['Content-Length']
-        delete request.headers['content-length']
-      }
-      // followRedirect 禁止重定向
-      if (
-        typeof request.followRedirect !== 'undefined' &&
-        !request['followRedirect']
-      ) {
-        if (this.isSurge() || this.isLoon()) request['auto-redirect'] = false // Surge & Loon
-        if (this.isQuanX())
-          request.opts
-            ? (request['opts']['redirection'] = false)
-            : (request.opts = { redirection: false }) // Quantumult X
-      }
-      switch (this.getEnv()) {
-        case 'Surge':
-        case 'Loon':
-        case 'Stash':
-        case 'Shadowrocket':
-        case 'Egern':
-        default:
-          if (this.isSurge() && this.isNeedRewrite) {
-            request.headers = request.headers || {}
-            Object.assign(request.headers, { 'X-Surge-Skip-Scripting': false })
-          }
-          $httpClient[method](request, (err, resp, body) => {
-            if (!err && resp) {
-              resp.body = body
-              resp.statusCode = resp.status ? resp.status : resp.statusCode
-              resp.status = resp.statusCode
-            }
-            callback(err, resp, body)
-          })
-          break
-        case 'Quantumult X':
-          request.method = method
-          if (this.isNeedRewrite) {
-            request.opts = request.opts || {}
-            Object.assign(request.opts, { hints: false })
-          }
-          $task.fetch(request).then(
-            (resp) => {
-              const {
-                statusCode: status,
-                statusCode,
-                headers,
-                body,
-                bodyBytes
-              } = resp
-              callback(
-                null,
-                { status, statusCode, headers, body, bodyBytes },
-                body,
-                bodyBytes
-              )
-            },
-            (err) => callback((err && err.error) || 'UndefinedError')
-          )
-          break
-        case 'Node.js':
-          let iconv = require('iconv-lite')
-          this.initGotEnv(request)
-          const { url, ..._request } = request
-          this.got[method](url, _request).then(
-            (resp) => {
-              const { statusCode: status, statusCode, headers, rawBody } = resp
-              const body = iconv.decode(rawBody, this.encoding)
-              callback(
-                null,
-                { status, statusCode, headers, rawBody, body },
-                body
-              )
-            },
-            (err) => {
-              const { message: error, response: resp } = err
-              callback(
-                error,
-                resp,
-                resp && iconv.decode(resp.rawBody, this.encoding)
-              )
-            }
-          )
-          break
-      }
-    }
-    /**
-     *
-     * 示例:$.time('yyyy-MM-dd qq HH:mm:ss.S')
-     *    :$.time('yyyyMMddHHmmssS')
-     *    y:年 M:月 d:日 q:季 H:时 m:分 s:秒 S:毫秒
-     *    其中y可选0-4位占位符、S可选0-1位占位符，其余可选0-2位占位符
-     * @param {string} fmt 格式化参数
-     * @param {number} 可选: 根据指定时间戳返回格式化日期
-     *
-     */
-    time(fmt, ts = null) {
-      const date = ts ? new Date(ts) : new Date()
-      let o = {
-        'M+': date.getMonth() + 1,
-        'd+': date.getDate(),
-        'H+': date.getHours(),
-        'm+': date.getMinutes(),
-        's+': date.getSeconds(),
-        'q+': Math.floor((date.getMonth() + 3) / 3),
-        'S': date.getMilliseconds()
-      }
-      if (/(y+)/.test(fmt))
-        fmt = fmt.replace(
-          RegExp.$1,
-          (date.getFullYear() + '').substr(4 - RegExp.$1.length)
-        )
-      for (let k in o)
-        if (new RegExp('(' + k + ')').test(fmt))
-          fmt = fmt.replace(
-            RegExp.$1,
-            RegExp.$1.length == 1
-              ? o[k]
-              : ('00' + o[k]).substr(('' + o[k]).length)
-          )
-      return fmt
-    }
-
-    /**
-     *
-     * @param {Object} options
-     * @returns {String} 将 Object 对象 转换成 queryStr: key=val&name=senku
-     */
-    queryStr(options) {
-      let queryString = ''
-
-      for (const key in options) {
-        let value = options[key]
-        if (value != null && value !== '') {
-          if (typeof value === 'object') {
-            value = JSON.stringify(value)
-          }
-          queryString += `${key}=${value}&`
-        }
-      }
-      queryString = queryString.substring(0, queryString.length - 1)
-
-      return queryString
-    }
-
-    /**
-     * 系统通知
-     *
-     * > 通知参数: 同时支持 QuanX 和 Loon 两种格式, EnvJs根据运行环境自动转换, Surge 环境不支持多媒体通知
-     *
-     * 示例:
-     * $.msg(title, subt, desc, 'twitter://')
-     * $.msg(title, subt, desc, { 'open-url': 'twitter://', 'media-url': 'https://github.githubassets.com/images/modules/open_graph/github-mark.png' })
-     * $.msg(title, subt, desc, { 'open-url': 'https://bing.com', 'media-url': 'https://github.githubassets.com/images/modules/open_graph/github-mark.png' })
-     *
-     * @param {*} title 标题
-     * @param {*} subt 副标题
-     * @param {*} desc 通知详情
-     * @param {*} opts 通知参数
-     *
-     */
-    msg(title = name, subt = '', desc = '', opts = {}) {
-      const toEnvOpts = (rawopts) => {
-        const { $open, $copy, $media, $mediaMime } = rawopts
-        switch (typeof rawopts) {
-          case undefined:
-            return rawopts
-          case 'string':
-            switch (this.getEnv()) {
-              case 'Surge':
-              case 'Stash':
-              case 'Egern':
-              default:
-                return { url: rawopts }
-              case 'Loon':
-              case 'Shadowrocket':
-                return rawopts
-              case 'Quantumult X':
-                return { 'open-url': rawopts }
-              case 'Node.js':
-                return undefined
-            }
-          case 'object':
-            switch (this.getEnv()) {
-              case 'Surge':
-              case 'Stash':
-              case 'Shadowrocket':
-              case 'Egern':
-              default: {
-                const options = {}
-
-                // 打开URL
-                let openUrl =
-                  rawopts.openUrl || rawopts.url || rawopts['open-url'] || $open
-                if (openUrl)
-                  Object.assign(options, { action: 'open-url', url: openUrl })
-
-                // 粘贴板
-                let copy =
-                  rawopts['update-pasteboard'] ||
-                  rawopts.updatePasteboard ||
-                  $copy
-                if (copy) {
-                  Object.assign(options, { action: 'clipboard', text: copy })
-                }
-
-                // 图片通知
-                let mediaUrl =
-                  rawopts.mediaUrl || rawopts['media-url'] || $media
-                if (mediaUrl) {
-                  let media = undefined
-                  let mime = undefined
-                  // http 开头的网络地址
-                  if (mediaUrl.startsWith('http')) {
-                    //不做任何操作
-                  }
-                  // 带标识的 Base64 字符串
-                  // data:image/png;base64,iVBORw0KGgo...
-                  else if (mediaUrl.startsWith('data:')) {
-                    const [data] = mediaUrl.split(';')
-                    const [, base64str] = mediaUrl.split(',')
-                    media = base64str
-                    mime = data.replace('data:', '')
-                  }
-                  // 没有标识的 Base64 字符串
-                  // iVBORw0KGgo...
-                  else {
-                    // https://stackoverflow.com/questions/57976898/how-to-get-mime-type-from-base-64-string
-                    const getMimeFromBase64 = (encoded) => {
-                      const signatures = {
-                        'JVBERi0': 'application/pdf',
-                        'R0lGODdh': 'image/gif',
-                        'R0lGODlh': 'image/gif',
-                        'iVBORw0KGgo': 'image/png',
-                        '/9j/': 'image/jpg'
-                      }
-                      for (var s in signatures) {
-                        if (encoded.indexOf(s) === 0) {
-                          return signatures[s]
-                        }
-                      }
-                      return null
-                    }
-                    media = mediaUrl
-                    mime = getMimeFromBase64(mediaUrl)
-                  }
-
-                  Object.assign(options, {
-                    'media-url': mediaUrl,
-                    'media-base64': media,
-                    'media-base64-mime': $mediaMime ?? mime
-                  })
-                }
-
-                Object.assign(options, {
-                  'auto-dismiss': rawopts['auto-dismiss'],
-                  'sound': rawopts['sound']
-                })
-                return options
-              }
-              case 'Loon': {
-                const options = {}
-
-                let openUrl =
-                  rawopts.openUrl || rawopts.url || rawopts['open-url'] || $open
-                if (openUrl) Object.assign(options, { openUrl })
-
-                let mediaUrl =
-                  rawopts.mediaUrl || rawopts['media-url'] || $media
-                if (mediaUrl) Object.assign(options, { mediaUrl })
-
-                console.log(JSON.stringify(options))
-                return options
-              }
-              case 'Quantumult X': {
-                const options = {}
-
-                let openUrl =
-                  rawopts['open-url'] || rawopts.url || rawopts.openUrl || $open
-                if (openUrl) Object.assign(options, { 'open-url': openUrl })
-
-                let mediaUrl =
-                  rawopts.mediaUrl || rawopts['media-url'] || $media
-                if (mediaUrl) Object.assign(options, { 'media-url': mediaUrl })
-
-                let copy =
-                  rawopts['update-pasteboard'] ||
-                  rawopts.updatePasteboard ||
-                  $copy
-                if (copy) Object.assign(options, { 'update-pasteboard': copy })
-
-                console.log(JSON.stringify(options))
-                return options
-              }
-              case 'Node.js':
-                return undefined
-            }
-          default:
-            return undefined
-        }
-      }
-      if (!this.isMute) {
-        switch (this.getEnv()) {
-          case 'Surge':
-          case 'Loon':
-          case 'Stash':
-          case 'Shadowrocket':
-          case 'Egern':
-          default:
-            $notification.post(title, subt, desc, toEnvOpts(opts))
-            break
-          case 'Quantumult X':
-            $notify(title, subt, desc, toEnvOpts(opts))
-            break
-          case 'Node.js':
-            break
-        }
-      }
-      if (!this.isMuteLog) {
-        let logs = ['', '==============📣系统通知📣==============']
-        logs.push(title)
-        subt ? logs.push(subt) : ''
-        desc ? logs.push(desc) : ''
-        console.log(logs.join('\n'))
-        this.logs = this.logs.concat(logs)
-      }
-    }
-
-    debug(...logs) {
-      if (this.logLevels[this.logLevel] <= this.logLevels.debug) {
-        if (logs.length > 0) {
-          this.logs = [...this.logs, ...logs]
-        }
-        console.log(
-          `${this.logLevelPrefixs.debug}${logs.map((l) => l ?? String(l)).join(this.logSeparator)}`
-        )
-      }
-    }
-
-    info(...logs) {
-      if (this.logLevels[this.logLevel] <= this.logLevels.info) {
-        if (logs.length > 0) {
-          this.logs = [...this.logs, ...logs]
-        }
-        console.log(
-          `${this.logLevelPrefixs.info}${logs.map((l) => l ?? String(l)).join(this.logSeparator)}`
-        )
-      }
-    }
-
-    warn(...logs) {
-      if (this.logLevels[this.logLevel] <= this.logLevels.warn) {
-        if (logs.length > 0) {
-          this.logs = [...this.logs, ...logs]
-        }
-        console.log(
-          `${this.logLevelPrefixs.warn}${logs.map((l) => l ?? String(l)).join(this.logSeparator)}`
-        )
-      }
-    }
-
-    error(...logs) {
-      if (this.logLevels[this.logLevel] <= this.logLevels.error) {
-        if (logs.length > 0) {
-          this.logs = [...this.logs, ...logs]
-        }
-        console.log(
-          `${this.logLevelPrefixs.error}${logs.map((l) => l ?? String(l)).join(this.logSeparator)}`
-        )
-      }
-    }
-
-    log(...logs) {
-      if (logs.length > 0) {
-        this.logs = [...this.logs, ...logs]
-      }
-      console.log(logs.map((l) => l ?? String(l)).join(this.logSeparator))
-    }
-
-    logErr(err, msg) {
-      switch (this.getEnv()) {
-        case 'Surge':
-        case 'Loon':
-        case 'Stash':
-        case 'Shadowrocket':
-        case 'Egern':
-        case 'Quantumult X':
-        default:
-          this.log('', `❗️${this.name}, 错误!`, msg, err)
-          break
-        case 'Node.js':
-          this.log(
-            '',
-            `❗️${this.name}, 错误!`,
-            msg,
-            typeof err.message !== 'undefined' ? err.message : err,
-            err.stack
-          )
-          break
-      }
-    }
-
-    wait(time) {
-      return new Promise((resolve) => setTimeout(resolve, time))
-    }
-
-    done(val = {}) {
-      const endTime = new Date().getTime()
-      const costTime = (endTime - this.startTime) / 1000
-      this.log('', `🔔${this.name}, 结束! 🕛 ${costTime} 秒`)
-      this.log()
-      switch (this.getEnv()) {
-        case 'Surge':
-        case 'Loon':
-        case 'Stash':
-        case 'Shadowrocket':
-        case 'Egern':
-        case 'Quantumult X':
-        default:
-          $done(val)
-          break
-        case 'Node.js':
-          process.exit(
-            this.logs.some(function (e) {
-              return e instanceof Error
-            })
-              ? 1
-              : 0
-          )
-          break
-      }
-    }
-  })(name, opts)
-}
+}).finally(() => {
+    $.done();
+});function Env(t, e) { class s { constructor(t) { this.env = t } send(t, e = "GET") { t = "string" == typeof t ? { url: t } : t; let s = this.get; "POST" === e && (s = this.post); const i = new Promise(((e, i) => { s.call(this, t, ((t, s, o) => { t ? i(t) : e(s) })) })); return t.timeout ? ((t, e = 1e3) => Promise.race([t, new Promise(((t, s) => { setTimeout((() => { s(new Error("请求超时")) }), e) }))]))(i, t.timeout) : i } get(t) { return this.send.call(this.env, t) } post(t) { return this.send.call(this.env, t, "POST") } } return new class { constructor(t, e) { this.logLevels = { debug: 0, info: 1, warn: 2, error: 3 }, this.logLevelPrefixs = { debug: "[调试] ", info: "[信息] ", warn: "[警告] ", error: "[错误] " }, this.logLevel = "info", this.name = t, this.http = new s(this), this.data = null, this.dataFile = "box.dat", this.logs = [], this.isMute = !1, this.isNeedRewrite = !1, this.logSeparator = "\n", this.encoding = "utf-8", this.startTime = (new Date).getTime(), Object.assign(this, e), this.log("", `🔔${this.name}, 开始!`) } getEnv() { return "undefined" != typeof $environment && $environment["surge-version"] ? "Surge" : "undefined" != typeof $environment && $environment["stash-version"] ? "Stash" : "undefined" != typeof module && module.exports ? "Node.js" : "undefined" != typeof $task ? "Quantumult X" : "undefined" != typeof $loon ? "Loon" : "undefined" != typeof $rocket ? "Shadowrocket" : void 0 } isNode() { return "Node.js" === this.getEnv() } isQuanX() { return "Quantumult X" === this.getEnv() } isSurge() { return "Surge" === this.getEnv() } isLoon() { return "Loon" === this.getEnv() } isShadowrocket() { return "Shadowrocket" === this.getEnv() } isStash() { return "Stash" === this.getEnv() } toObj(t, e = null) { try { return JSON.parse(t) } catch { return e } } toStr(t, e = null, ...s) { try { return JSON.stringify(t, ...s) } catch { return e } } getjson(t, e) { let s = e; if (this.getdata(t)) try { s = JSON.parse(this.getdata(t)) } catch { } return s } setjson(t, e) { try { return this.setdata(JSON.stringify(t), e) } catch { return !1 } } getScript(t) { return new Promise((e => { this.get({ url: t }, ((t, s, i) => e(i))) })) } runScript(t, e) { return new Promise((s => { let i = this.getdata("@chavy_boxjs_userCfgs.httpapi"); i = i ? i.replace(/\n/g, "").trim() : i; let o = this.getdata("@chavy_boxjs_userCfgs.httpapi_timeout"); o = o ? 1 * o : 20, o = e && e.timeout ? e.timeout : o; const [r, a] = i.split("@"), n = { url: `http://${a}/v1/scripting/evaluate`, body: { script_text: t, mock_type: "cron", timeout: o }, headers: { "X-Key": r, Accept: "*/*" }, policy: "DIRECT", timeout: o }; this.post(n, ((t, e, i) => s(i))) })).catch((t => this.logErr(t))) } loaddata() { if (!this.isNode()) return {}; { this.fs = this.fs ? this.fs : require("fs"), this.path = this.path ? this.path : require("path"); const t = this.path.resolve(this.dataFile), e = this.path.resolve(process.cwd(), this.dataFile), s = this.fs.existsSync(t), i = !s && this.fs.existsSync(e); if (!s && !i) return {}; { const i = s ? t : e; try { return JSON.parse(this.fs.readFileSync(i)) } catch (t) { return {} } } } } writedata() { if (this.isNode()) { this.fs = this.fs ? this.fs : require("fs"), this.path = this.path ? this.path : require("path"); const t = this.path.resolve(this.dataFile), e = this.path.resolve(process.cwd(), this.dataFile), s = this.fs.existsSync(t), i = !s && this.fs.existsSync(e), o = JSON.stringify(this.data); s ? this.fs.writeFileSync(t, o) : i ? this.fs.writeFileSync(e, o) : this.fs.writeFileSync(t, o) } } lodash_get(t, e, s) { const i = e.replace(/\[(\d+)\]/g, ".$1").split("."); let o = t; for (const t of i) if (o = Object(o)[t], void 0 === o) return s; return o } lodash_set(t, e, s) { return Object(t) !== t || (Array.isArray(e) || (e = e.toString().match(/[^.[\]]+/g) || []), e.slice(0, -1).reduce(((t, s, i) => Object(t[s]) === t[s] ? t[s] : t[s] = Math.abs(e[i + 1]) >> 0 == +e[i + 1] ? [] : {}), t)[e[e.length - 1]] = s), t } getdata(t) { let e = this.getval(t); if (/^@/.test(t)) { const [, s, i] = /^@(.*?)\.(.*?)$/.exec(t), o = s ? this.getval(s) : ""; if (o) try { const t = JSON.parse(o); e = t ? this.lodash_get(t, i, "") : e } catch (t) { e = "" } } return e } setdata(t, e) { let s = !1; if (/^@/.test(e)) { const [, i, o] = /^@(.*?)\.(.*?)$/.exec(e), r = this.getval(i), a = i ? "null" === r ? null : r || "{}" : "{}"; try { const e = JSON.parse(a); this.lodash_set(e, o, t), s = this.setval(JSON.stringify(e), i) } catch (e) { const r = {}; this.lodash_set(r, o, t), s = this.setval(JSON.stringify(r), i) } } else s = this.setval(t, e); return s } getval(t) { switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": return $persistentStore.read(t); case "Quantumult X": return $prefs.valueForKey(t); case "Node.js": return this.data = this.loaddata(), this.data[t]; default: return this.data && this.data[t] || null } } setval(t, e) { switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": return $persistentStore.write(t, e); case "Quantumult X": return $prefs.setValueForKey(t, e); case "Node.js": return this.data = this.loaddata(), this.data[e] = t, this.writedata(), !0; default: return this.data && this.data[e] || null } } initGotEnv(t) { this.got = this.got ? this.got : require("got"), this.cktough = this.cktough ? this.cktough : require("tough-cookie"), this.ckjar = this.ckjar ? this.ckjar : new this.cktough.CookieJar, t && (t.headers = t.headers ? t.headers : {}, t && (t.headers = t.headers ? t.headers : {}, void 0 === t.headers.cookie && void 0 === t.headers.Cookie && void 0 === t.cookieJar && (t.cookieJar = this.ckjar))) } get(t, e = (() => { })) { switch (t.headers && (delete t.headers["Content-Type"], delete t.headers["Content-Length"], delete t.headers["content-type"], delete t.headers["content-length"]), t.params && (t.url += "?" + this.queryStr(t.params)), void 0 === t.followRedirect || t.followRedirect || ((this.isSurge() || this.isLoon()) && (t["auto-redirect"] = !1), this.isQuanX() && (t.opts ? t.opts.redirection = !1 : t.opts = { redirection: !1 })), this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": default: this.isSurge() && this.isNeedRewrite && (t.headers = t.headers || {}, Object.assign(t.headers, { "X-Surge-Skip-Scripting": !1 })), $httpClient.get(t, ((t, s, i) => { !t && s && (s.body = i, s.statusCode = s.status ? s.status : s.statusCode, s.status = s.statusCode), e(t, s, i) })); break; case "Quantumult X": this.isNeedRewrite && (t.opts = t.opts || {}, Object.assign(t.opts, { hints: !1 })), $task.fetch(t).then((t => { const { statusCode: s, statusCode: i, headers: o, body: r, bodyBytes: a } = t; e(null, { status: s, statusCode: i, headers: o, body: r, bodyBytes: a }, r, a) }), (t => e(t && t.error || "UndefinedError"))); break; case "Node.js": let s = require("iconv-lite"); this.initGotEnv(t), this.got(t).on("redirect", ((t, e) => { try { if (t.headers["set-cookie"]) { const s = t.headers["set-cookie"].map(this.cktough.Cookie.parse).toString(); s && this.ckjar.setCookieSync(s, null), e.cookieJar = this.ckjar } } catch (t) { this.logErr(t) } })).then((t => { const { statusCode: i, statusCode: o, headers: r, rawBody: a } = t, n = s.decode(a, this.encoding); e(null, { status: i, statusCode: o, headers: r, rawBody: a, body: n }, n) }), (t => { const { message: i, response: o } = t; e(i, o, o && s.decode(o.rawBody, this.encoding)) })); break } } post(t, e = (() => { })) { const s = t.method ? t.method.toLocaleLowerCase() : "post"; switch (t.body && t.headers && !t.headers["Content-Type"] && !t.headers["content-type"] && (t.headers["content-type"] = "application/x-www-form-urlencoded"), t.headers && (delete t.headers["Content-Length"], delete t.headers["content-length"]), void 0 === t.followRedirect || t.followRedirect || ((this.isSurge() || this.isLoon()) && (t["auto-redirect"] = !1), this.isQuanX() && (t.opts ? t.opts.redirection = !1 : t.opts = { redirection: !1 })), this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": default: this.isSurge() && this.isNeedRewrite && (t.headers = t.headers || {}, Object.assign(t.headers, { "X-Surge-Skip-Scripting": !1 })), $httpClient[s](t, ((t, s, i) => { !t && s && (s.body = i, s.statusCode = s.status ? s.status : s.statusCode, s.status = s.statusCode), e(t, s, i) })); break; case "Quantumult X": t.method = s, this.isNeedRewrite && (t.opts = t.opts || {}, Object.assign(t.opts, { hints: !1 })), $task.fetch(t).then((t => { const { statusCode: s, statusCode: i, headers: o, body: r, bodyBytes: a } = t; e(null, { status: s, statusCode: i, headers: o, body: r, bodyBytes: a }, r, a) }), (t => e(t && t.error || "UndefinedError"))); break; case "Node.js": let i = require("iconv-lite"); this.initGotEnv(t); const { url: o, ...r } = t; this.got[s](o, r).then((t => { const { statusCode: s, statusCode: o, headers: r, rawBody: a } = t, n = i.decode(a, this.encoding); e(null, { status: s, statusCode: o, headers: r, rawBody: a, body: n }, n) }), (t => { const { message: s, response: o } = t; e(s, o, o && i.decode(o.rawBody, this.encoding)) })); break } } time(t, e = null) { const s = e ? new Date(e) : new Date; let i = { "M+": s.getMonth() + 1, "d+": s.getDate(), "H+": s.getHours(), "m+": s.getMinutes(), "s+": s.getSeconds(), "q+": Math.floor((s.getMonth() + 3) / 3), S: s.getMilliseconds() }; /(y+)/.test(t) && (t = t.replace(RegExp.$1, (s.getFullYear() + "").substr(4 - RegExp.$1.length))); for (let e in i) new RegExp("(" + e + ")").test(t) && (t = t.replace(RegExp.$1, 1 == RegExp.$1.length ? i[e] : ("00" + i[e]).substr(("" + i[e]).length))); return t } queryStr(t) { let e = ""; for (const s in t) { let i = t[s]; null != i && "" !== i && ("object" == typeof i && (i = JSON.stringify(i)), e += `${s}=${i}&`) } return e = e.substring(0, e.length - 1), e } msg(e = t, s = "", i = "", o = {}) { const r = t => { const { $open: e, $copy: s, $media: i, $mediaMime: o } = t; switch (typeof t) { case void 0: return t; case "string": switch (this.getEnv()) { case "Surge": case "Stash": default: return { url: t }; case "Loon": case "Shadowrocket": return t; case "Quantumult X": return { "open-url": t }; case "Node.js": return }case "object": switch (this.getEnv()) { case "Surge": case "Stash": case "Shadowrocket": default: { const r = {}; let a = t.openUrl || t.url || t["open-url"] || e; a && Object.assign(r, { action: "open-url", url: a }); let n = t["update-pasteboard"] || t.updatePasteboard || s; if (n && Object.assign(r, { action: "clipboard", text: n }), i) { let t, e, s; if (i.startsWith("http")) t = i; else if (i.startsWith("data:")) { const [t] = i.split(";"), [, o] = i.split(","); e = o, s = t.replace("data:", "") } else { e = i, s = (t => { const e = { JVBERi0: "application/pdf", R0lGODdh: "image/gif", R0lGODlh: "image/gif", iVBORw0KGgo: "image/png", "/9j/": "image/jpg" }; for (var s in e) if (0 === t.indexOf(s)) return e[s]; return null })(i) } Object.assign(r, { "media-url": t, "media-base64": e, "media-base64-mime": o ?? s }) } return Object.assign(r, { "auto-dismiss": t["auto-dismiss"], sound: t.sound }), r } case "Loon": { const s = {}; let o = t.openUrl || t.url || t["open-url"] || e; o && Object.assign(s, { openUrl: o }); let r = t.mediaUrl || t["media-url"]; return i?.startsWith("http") && (r = i), r && Object.assign(s, { mediaUrl: r }), console.log(JSON.stringify(s)), s } case "Quantumult X": { const o = {}; let r = t["open-url"] || t.url || t.openUrl || e; r && Object.assign(o, { "open-url": r }); let a = t["media-url"] || t.mediaUrl; i?.startsWith("http") && (a = i), a && Object.assign(o, { "media-url": a }); let n = t["update-pasteboard"] || t.updatePasteboard || s; return n && Object.assign(o, { "update-pasteboard": n }), console.log(JSON.stringify(o)), o } case "Node.js": return }default: return } }; if (!this.isMute) switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": default: $notification.post(e, s, i, r(o)); break; case "Quantumult X": $notify(e, s, i, r(o)); break; case "Node.js": break }if (!this.isMuteLog) { let t = ["", "==============📣系统通知📣=============="]; t.push(e), s && t.push(s), i && t.push(i), console.log(t.join("\n")), this.logs = this.logs.concat(t) } } debug(...t) { this.logLevels[this.logLevel] <= this.logLevels.debug && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.debug}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } info(...t) { this.logLevels[this.logLevel] <= this.logLevels.info && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.info}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } warn(...t) { this.logLevels[this.logLevel] <= this.logLevels.warn && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.warn}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } error(...t) { this.logLevels[this.logLevel] <= this.logLevels.error && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.error}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } log(...t) { t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(t.map((t => t ?? String(t))).join(this.logSeparator)) } logErr(t, e) { switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": case "Quantumult X": default: this.log("", `❗️${this.name}, 错误!`, e, t); break; case "Node.js": this.log("", `❗️${this.name}, 错误!`, e, void 0 !== t.message ? t.message : t, t.stack); break } } wait(t) { return new Promise((e => setTimeout(e, t))) } done(t = {}) { const e = ((new Date).getTime() - this.startTime) / 1e3; switch (this.log("", `🔔${this.name}, 结束! 🕛 ${e} 秒`), this.log(), this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": case "Quantumult X": default: $done(t); break; case "Node.js": process.exit(1) } } }(t, e) }
