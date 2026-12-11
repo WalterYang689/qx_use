@@ -5,12 +5,13 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-11
-#!version= 1.3.3
+#!version= 1.3.4
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 #
 # 更新说明
+# 1.3.4  2026-12-11  抓凭证规则放宽到 v1/v2 业务接口前缀，兼容端口，不再锁具体接口名
 # 1.3.3  2026-12-11  抓凭证规则兼容 v1/v2 域名与 :443 端口，匹配真实请求地址
 # 1.3.2  2026-12-11  抓凭证规则改到仍有效的用户信息/消息接口，适配新凭证提取逻辑
 # 1.3.1  2026-12-11  兑换脚本对齐 v2 RSA+AES 加密层，修复响应解密 padding 报错
@@ -37,8 +38,8 @@ exchange_code = input,"",tag=兑换口令,desc=周三兑换口令，口令变化
 
 [Script]
 
-# 抓取账号：打开 App →「我的」页面，抓完可把「获取CK」关掉
-request if ${url} ~= /^https:\/\/wmapp-api(-v2)?\.waimaimingtang\.com(:\d+)?\/api\/api\/v2\/user\/(userCreditScore|queryUserMessage)/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
+# 抓取账号：打开 App →「我的」页面，抓完可把「获取CK」关掉；规则放宽到 v1/v2 业务接口，脚本按字段容错
+request if ${url} ~= /^https:\/\/wmapp-api(-v2)?\.waimaimingtang\.com(:\d+)?\/api\// then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
 
 # 每日自动签到
 cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${task_enable}, tag="歪麦签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=300
