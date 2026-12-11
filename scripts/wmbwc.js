@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.9
+歪麦霸王餐 · v1.4.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.4.0  2026-12-11  抓凭证加诊断：token 支持请求头/链接/请求体多来源提取，抓不到时上报域名、路径与请求头清单
 v1.3.9  2026-12-11  修复抓凭证被静默吞掉：无账号字段也按 token 建号，请求体解密失败容错，去重键空 uid 退化为 token
 v1.3.8  2026-12-11  UID 标识改为前后截取脱敏（前4+****+后4），不再完整展示
 v1.3.7  2026-12-11  消息类接口不带账号时空库静默跳过，不再抛错弹通知；资产叫法对齐页面（可提现麦粒/金币）
@@ -24,6 +25,7 @@ v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到
 */
 const $ = new Env("歪麦霸王餐");
 const CkName = "wmbwc_data";
+const DiagName = "wmbwc_diag"; //抓凭证诊断的节流记录
 
 /* ------------------------------ 常量 ------------------------------ */
 
@@ -190,11 +192,15 @@ function responseText(res) {
     return `${typeof body === "object" && body ? JSON.stringify(body) : body ?? ""}`.trim();
 }
 
-//请求/响应体可能是明文 JSON，也可能是 base64 后的 JSON
+//请求/响应体可能是明文 JSON、base64 后的 JSON，个别环境直接给对象
 function bodyObject(raw) {
+    if (raw && typeof raw === "object") return raw;
     const text = `${raw ?? ""}`.trim();
     if (!text) return {};
-    return parseJson(text) || parseJson(Text.fromUtf8(B64.decode(text))) || {};
+    const plain = parseJson(text);
+    if (plain) return plain;
+    if (text.length > 200000) return {};
+    return parseJson(Text.fromUtf8(B64.decode(text))) || {};
 }
 
 //接口有的包两层 JSON 字符串，逐层解开
@@ -468,25 +474,77 @@ function debugLog(tag, payload) {
 
 /* ------------------------------ 抓凭证 ------------------------------ */
 
+//鉴权字段可能在请求头、链接参数或解密后的请求体里，按顺序找一遍
+const TokenKeys = ["token", "authorization", "x-token", "access-token", "accesstoken", "user-token", "usertoken", "auth-token", "waimai-token"];
+
+function cleanToken(v) {
+    return `${v || ""}`.replace(/^Bearer\s+/i, "").trim();
+}
+
+function pickToken(header, url, params) {
+    for (const k of TokenKeys) {
+        const t = cleanToken(header[k]);
+        if (t) return t;
+    }
+    const m = /[?&](?:token|access_token|accessToken)=([^&#]+)/i.exec(`${url || ""}`);
+    if (m) {
+        try { return cleanToken(decodeURIComponent(m[1])); } catch (e) { return cleanToken(m[1]); }
+    }
+    for (const k of TokenKeys) {
+        const t = cleanToken(params?.[k]);
+        if (t) return t;
+    }
+    return "";
+}
+
+//抓不到凭证时上报一次现场：同一地址十分钟内只报一次，避免刷屏
+function diagnose({ method, url, header, body }) {
+    const m = /^https?:\/\/([^/?#]+)([^?#]*)/i.exec(`${url || ""}`);
+    const host = m?.[1] || "";
+    const route = m?.[2] || `${url || ""}`;
+
+    const sig = `${host}${route}`;
+    const last = parseJson($.getdata(DiagName)) || {};
+    if (last.sig === sig && Date.now() - (last.at || 0) < 10 * 60 * 1000) return;
+    $.setjson({ sig, at: Date.now() }, DiagName);
+
+    const keys = Object.keys(header)
+        .filter(k => !["host", "content-length", "connection", "accept-encoding", "user-agent"].includes(k))
+        .sort()
+        .join(",");
+    const size = body ? `${body}`.length : 0;
+    $.msg($.name, "🔍 抓凭证诊断", [
+        `地址 ${host}${route}`,
+        `方法 ${method}`,
+        `请求头 ${keys || "无"}`,
+        `请求体 ${size ? `${size} 字` : "空"}`
+    ].join("\n"));
+}
+
 async function saveCredential() {
-    if (typeof $request !== "undefined" && $request.method === "OPTIONS") return;
+    const req = typeof $request !== "undefined" ? $request : {};
+    const method = `${req.method || "GET"}`.toUpperCase();
+    const url = `${req.url || ""}`;
+    if (method === "OPTIONS") return;
 
-    const header = lowerKeys(typeof $request !== "undefined" ? $request.headers : {});
-    if (!header["token"]) throw new Error("这次没拿到凭证，进「我的」页面再刷一次");
-
+    const header = lowerKeys(req.headers || {});
     let params = {};
-    try { params = parseJson(Aes.decrypt(bodyObject($request?.body).json || "", App.h5Key)) || {}; } catch (e) { params = {}; }
+    try { params = parseJson(Aes.decrypt(bodyObject(req.body).json || "", App.h5Key)) || {}; } catch (e) { params = {}; }
+
+    const token = pickToken(header, url, params);
+    if (!token) return diagnose({ method, url, header, body: req.body });
+
     const uid = String(params.userId || "");
     const phone = params.phoneNumber ? String(params.phoneNumber) : "";
 
     const byId = ctx.saved.find(e => String(e.userId || "") === uid);
-    const byToken = ctx.saved.find(e => e.token === header["token"]);
+    const byToken = ctx.saved.find(e => e.token === token);
     const old = byId || byToken || (ctx.saved.length === 1 ? ctx.saved[0] : null);
     const before = old ? { userId: old.userId || "", mobile: old.mobile || "" } : null;
 
     //服务端不下发昵称；本次拿到的字段覆盖，没拿到的保留旧值，占位名不入库
     const next = old ? { ...old } : {};
-    next.token = header["token"];
+    next.token = token;
     next.deviceId = header["x-device-id"] || next.deviceId || uuid();
     if (uid) next.userId = uid;
     const city = params.city || decodeURIComponent(header["city"] || "") || next.city || "信阳市";
