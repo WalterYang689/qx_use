@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.0
+歪麦霸王餐 · v1.3.1
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.1  2026-12-11  会员到期改取用户信息接口的 vipEndDate，抓凭证时一并留存；等级回退到会员信息接口
 v1.3.0  2026-12-11  签到后补一条会员状态：等级、到期日、剩余天数
 v1.2.0  2026-12-11  仅 response 规则抓凭证，openid 做主键，通知展示 openid 脱敏；解析失败给出可见提示
 v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币通知
@@ -47,6 +48,9 @@ class UserInfo {
         this.innerUid = `${user.innerUid || ""}`;
         this.mobile = `${user.mobile || ""}`;
         this.openid = `${user.openid || ""}`;
+        this.userName = user.userName || "";
+        this.vipEnd = `${user.vipEnd || ""}`;
+        this.vipType = `${user.vipType || ""}`;
         this.city = user.city || "信阳市";
         this.deviceId = user.deviceId || uuid();
         this.headers = {
@@ -94,7 +98,7 @@ class UserInfo {
         DoubleLog(`金币 ${num(d.availableGold)} ｜ 起兑 ${num(d.minimumExchangeNum)}`);
         const task = signTaskLine(d);
         if (task) DoubleLog(task);
-        const vip = memberLine(await this.member());
+        const vip = memberLine(this, await this.member());
         if (vip) DoubleLog(vip);
     }
     //会员状态：查不到不影响签到结果
@@ -389,11 +393,10 @@ function signTaskLine(d) {
 }
 
 //会员状态：接口字段名不固定，按关键字挑到期时间，取不到就不显示，不硬凑
-function memberLine(m) {
-    if (!m || typeof m !== "object") return "";
-    const flat = flattenObj(m);
+function memberLine(user, info) {
+    const flat = flattenObj(info || {});
     const level = pickLevel(flat);
-    const expire = pickExpire(flat);
+    const expire = pickExpire(flat) || toTime(user && user.vipEnd);
     const days = pickDays(flat);
     const parts = [];
     if (level) parts.push(`会员 ${level}`);
@@ -522,6 +525,10 @@ async function getCookie() {
     next.city = params.city || old?.city || "信阳市";
     next.deviceId = header["x-device-id"] || old?.deviceId || uuid();
     if (info.nickName) next.userName = `${info.nickName}`.trim();
+    //会员到期与等级只有这个接口下发，顺手存下来给通知用
+    if (info.vipEndDate) next.vipEnd = `${info.vipEndDate}`;
+    if (info.vipType) next.vipType = `${info.vipType}`;
+    if (info.level !== undefined && info.level !== null) next.level = `${info.level}`;
 
     index >= 0 ? userCookie[index] = next : userCookie.push(next);
     $.setjson(userCookie, ckName);

@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.2.5
+歪麦霸王餐兑换 · v1.2.6
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.2.6  2026-12-11  会员到期改取凭证里留存的 vipEndDate，等级回退到会员信息接口
 v1.2.5  2026-12-11  兑换后补一条会员状态：等级、到期日、剩余天数
 v1.2.4  2026-12-11  结果直接返回服务端 msg，不再自行拼接权益文案与原因说明
 v1.2.3  2026-12-11  按真实抓包校验响应解密链路；活动不存在、已兑换等提示补一句原因
@@ -54,7 +55,7 @@ async function run(users) {
             const line = await user.exchange();
             if (`${line}`.includes("✅")) ctx.success++;
             emit(`[${accountName(user)}] ${line}`);
-            const vip = memberLine(await user.member());
+            const vip = memberLine(user, await user.member());
             if (vip) emit(vip);
         } catch (e) {
             emit(`[${accountName(user)}] ⛔️ ${e?.message || e}`);
@@ -72,6 +73,8 @@ class UserInfo {
         this.userId = raw.userId || "";
         this.innerUid = `${raw.innerUid || ""}`;
         this.openid = `${raw.openid || ""}`;
+        this.vipEnd = `${raw.vipEnd || ""}`;
+        this.vipType = `${raw.vipType || ""}`;
         this.mobile = raw.mobile || "";
         this.city = raw.city || "";
         this.userName = raw.userName || "";
@@ -526,11 +529,10 @@ function debugLog(tag, payload) {
 /* ------------------------------ 工具 ------------------------------ */
 
 //会员状态：接口字段名不固定，按关键字挑到期时间，取不到就不显示，不硬凑
-function memberLine(m) {
-    if (!m || typeof m !== "object") return "";
-    const flat = flattenObj(m);
+function memberLine(user, info) {
+    const flat = flattenObj(info || {});
     const level = pickLevel(flat);
-    const expire = pickExpire(flat);
+    const expire = pickExpire(flat) || toTime(user && user.vipEnd);
     const days = pickDays(flat);
     const parts = [];
     if (level) parts.push(`会员 ${level}`);
