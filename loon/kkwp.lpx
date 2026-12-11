@@ -5,13 +5,14 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/kkwp_6755949705.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-12
-#!version= 1.4.0
+#!version= 1.4.1
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 # 参考来源：https://github.com/Crack22/loon-plugins/tree/main/loon-quark
 #
 # 更新说明
+# 1.4.1  2026-12-12  通知图标统一到图标表，成功/失败改用 👍/🙁 与 🎉/😵
 # 1.4.0  2026-12-12  通知改版：签到结果、奖励、签到累计、网盘容量分行显示，多账号分段
 # 1.3.0  2026-12-10  通知补充签到累计与网盘容量，同一账号换参数不再重复建号
 # 1.2.0  2026-12-10  支持多账号，账号按 kps 尾号识别
