@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.1.3
+歪麦霸王餐兑换 · v1.1.4
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.4  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
 v1.1.3  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
 v1.1.2  2026-12-11  凭证去重对齐：过滤无凭证脏记录，空 ID 归一
 v1.1.1  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
@@ -458,12 +459,12 @@ function debugLog(tag, payload) {
 
 /* ------------------------------ 工具 ------------------------------ */
 
-//账户标识：UID(完整) → 手机号(脱敏) → 昵称，任一非空即用；都没有才兜底账号N
+//账户标识：手机号(脱敏) → 昵称/username → UID(完整)，任一非空即用；都没有才兜底账号N
 function accountName(user) {
-    if (user.userId) return String(user.userId);
     const phone = maskPhone(user.mobile);
     if (phone) return phone;
     if (user.userName && !/^账号\d+$/.test(user.userName)) return user.userName;
+    if (user.userId) return String(user.userId);
     return user.userName || `账号${user.index || 1}`;
 }
 
