@@ -46,6 +46,6 @@ cron ${exchange_cron} then script("https://raw.githubusercontent.com/WalterYang6
 
 [MITM]
 
-hostname = wmapp-api.waimaimingtang.com, wmapp-api-v2.waimaimingtang.com
+hostname = *.waimaimingtang.com
 
 [End of file.]
