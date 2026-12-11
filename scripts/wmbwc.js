@@ -1,12 +1,10 @@
 /*
-歪麦霸王餐 · v1.1.3
+歪麦霸王餐 · v1.2.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
-v1.1.3  2026-12-11  恢复 request 规则先存 token，response 按 token 补全 openid/uid；去掉脚本链接查询参数
-v1.1.2  2026-12-11  以微信 openid 作为账号主键，不再 request 先建残缺记录再回填；响应读不到稳定标识不入库
-v1.1.1  2026-12-11  通知标识改用内部数字账号（脱敏），不再展示 fission 长 uid；补 response 规则取账号信息；金币接口对齐抓包 gold/summary
+v1.2.0  2026-12-11  仅 response 规则抓凭证，openid 做主键，通知展示 openid 脱敏；解析失败给出可见提示
 v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币通知
 
 使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
@@ -397,32 +395,37 @@ async function getCookie() {
 
     const header = ObjectKeys2LowerCase(req.headers || {}) ?? {};
     const token = header["token"];
-    if (!token) return;   //请求头没带 token 就是没登录，等下一次
+    if (!token) throw new Error("请求头没带 token，确认已登录且 MITM 生效");
 
     const reqBody = BodyObj(req.body);
     const params = $.toObj(AesDecrypt(reqBody.json || "", H5Key)) || {};
-    const resBody = BodyObj(res.body);
-    const info = $.toObj(AesDecrypt(resBody.data || "", H5Key)) || {};
 
-    const fissionUid = `${params.userId || ""}`;
+    const rawRes = RawBody(res);
+    const resBody = BodyObj(rawRes);
+    let info = {};
+    try {
+        info = $.toObj(AesDecrypt(resBody.data || "", H5Key)) || {};
+    } catch (e) {
+        throw new Error(`响应体解析失败（长度 ${rawRes.length}，开头 ${rawRes.slice(0, 40)}）`);
+    }
+
     const innerUid = `${info.uid || ""}`;
     const phone = `${info.phoneNumber || info.meituanAccount || ""}`;
     const openid = `${info.openid || ""}`;
+    if (!openid && !innerUid) throw new Error(`响应里没解析到账号标识（body 长度 ${rawRes.length}）`);
 
-    //认领顺序：openid（微信唯一标识）→ token → 内部 uid → fission id
+    //认领顺序：openid（微信唯一标识）→ 内部 uid → token
     let index = -1;
     if (openid) index = userCookie.findIndex(e => `${e.openid || ""}` === openid);
-    if (index < 0) index = userCookie.findIndex(e => e.token === token);
     if (index < 0 && innerUid) index = userCookie.findIndex(e => `${e.innerUid || ""}` === innerUid);
-    if (index < 0 && fissionUid) index = userCookie.findIndex(e => `${e.userId || ""}` === fissionUid);
+    if (index < 0) index = userCookie.findIndex(e => e.token === token);
 
     const old = index >= 0 ? userCookie[index] : null;
     const next = old ? { ...old } : {};
     next.token = token;
-    if (fissionUid) next.userId = fissionUid;
+    if (openid) next.openid = openid;
     if (innerUid) next.innerUid = innerUid;
     if (phone) next.mobile = phone;
-    if (openid) next.openid = openid;
     next.city = params.city || old?.city || "信阳市";
     next.deviceId = header["x-device-id"] || old?.deviceId || uuid();
     if (info.nickName) next.userName = `${info.nickName}`.trim();
@@ -430,22 +433,25 @@ async function getCookie() {
     index >= 0 ? userCookie[index] = next : userCookie.push(next);
     $.setjson(userCookie, ckName);
 
-    if (old) return;   //token 刷新、响应补全字段都静默保存，不重复通知
-
     const tip = [
         `账号 ${accountName(next)}`,
         userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "",
         "可关闭「获取CK」"
     ].filter(Boolean).join(" ｜ ");
-    $.msg($.name, "✅ 凭证已保存", tip);
+    $.msg($.name, old ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
 }
 
-//通知标识：内部数字账号脱敏（2025****9853），无则手机号脱敏，再退 openid 尾段；fission 长 uid 不展示
+//通知标识：openid 脱敏（om6P****pf2w），无则内部 uid 脱敏，再退手机号
 function accountName(u) {
+    if (u.openid) return maskOpenid(u.openid);
     if (u.innerUid) return maskNum(u.innerUid);
     if (u.mobile) return maskPhone(u.mobile);
-    if (u.openid) return `${u.openid.slice(0, 3)}…${u.openid.slice(-4)}`;
     return `账号${u.index || 1}`;
+}
+
+function maskOpenid(s) {
+    s = `${s || ""}`;
+    return s.length <= 8 ? s : `${s.slice(0, 4)}****${s.slice(-4)}`;
 }
 
 function maskNum(s) {
