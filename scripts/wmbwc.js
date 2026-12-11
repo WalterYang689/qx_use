@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v2.0.0
+歪麦霸王餐 · v2.0.1
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v2.0.1  2026-12-11  签到逻辑维持原状，只保留抓凭证与加密层的修复
 v2.0.0  2026-12-11  按新抓包重写加密层：响应双层 base64 + AES-256 字节密钥，三种响应体自动识别；抓凭证兼容 x-ios-device-id 与余额路径 uid；签到按 cps_signin 活动接口走，旧接口兜底
 v1.6.0  2026-12-11  带 token 但解不出账号的请求也建号（不再静默丢弃），签到可用；缺 uid 时跳过余额查询
 v1.5.2  2026-12-11  通知里带上脚本版本号，方便确认线上跑的是哪一版
@@ -32,7 +33,7 @@ v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到
 使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
 */
 const $ = new Env("歪麦霸王餐");
-const Ver = "2.0.0";
+const Ver = "2.0.1";
 const CkName = "wmbwc_data";
 const DiagName = "wmbwc_diag";     //抓凭证诊断的节流记录
 const NotifyName = "wmbwc_notify";  //凭证通知的节流记录
@@ -48,8 +49,6 @@ const App = {
 
 //接口路径集中管理，新增任务只在这里加一项
 const Api = {
-    cpsInfo: "/bwc/waimaimt-web-bwc/activity/cps_signin/info",   //抓包实证：签到活动入口
-    cpsSign: "/bwc/waimaimt-web-bwc/activity/cps_signin/sign",   //活动领取（H5 同路径）
     signStatus: "/bwc/sign-in/status",
     signIn: "/bwc/sign-in/sign",
     earningSummary: "/bwc/waimaimt-web-bwc/user/task/earning/gold/summary",
@@ -132,34 +131,16 @@ class UserInfo {
         try { return await this.call(path, payload); } catch (e) { debugLog(path.split("/").pop(), `${e?.message || e}`); return null; }
     }
 
-    //签到：先看 cps 签到活动，活动没开就如实说明，旧签到接口留着兜底
+    //签到接口沿用原逻辑，实测可用，不动
     async sign() {
-        const cps = await this.maybe(Api.cpsInfo);
-        const info = cps?.data;
-
-        if (info && info.show === false) {
-            const old = await this.maybe(Api.signStatus);
-            if (old?.data?.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${old.data.cumulativeDays ?? 0} 天`;
-            return "今日没有可参与的签到活动";
-        }
-
-        if (info && (info.signed === true || info.todaySigned === true)) {
-            return `✨ 今日已签到${info.continuousDays ? ` ｜ 连续 ${info.continuousDays} 天` : ""}`;
-        }
-
-        if (info) {
-            const got = await this.maybe(Api.cpsSign);
-            if (got?.code === 200) return `✅ 签到成功${got.data?.rewardDesc ? ` ｜ ${got.data.rewardDesc}` : ""}`;
-        }
-
-        const before = await this.maybe(Api.signStatus);
-        if (before?.data?.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${before.data.cumulativeDays ?? 0} 天`;
+        const before = (await this.call(Api.signStatus))?.data || {};
+        if (before.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${before.cumulativeDays ?? 0} 天`;
 
         const res = await this.call(Api.signIn);
-        const after = await this.maybe(Api.signStatus);
-        const days = after?.data?.cumulativeDays ?? before?.data?.cumulativeDays ?? 0;
+        const after = (await this.call(Api.signStatus))?.data || {};
+        const days = after.cumulativeDays ?? before.cumulativeDays ?? 0;
         const exp = res?.data?.expGained;
-        return `✅ 签到成功${exp ? ` +${exp} 经验` : ""}${days ? ` ｜ 连续 ${days} 天` : ""}`;
+        return `✅ 签到成功${exp ? ` +${exp} 经验` : ""} ｜ 连续 ${days} 天`;
     }
 
     //签到结果 + 金币 + 余额，一个账号一段
@@ -574,6 +555,8 @@ const TokenKeys = ["token", "authorization", "x-token", "access-token", "accesst
 
 //静态资源与埋点请求没有凭证价值，也不再发诊断，避免通知刷屏
 const StaticPath = /\.(js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|map|mp4|json)(\?|$)/i;
+//埋点与静态资源域名：没有凭证价值，连诊断都不发
+const QuietHost = /^https?:\/\/(clklog|cdn|res|static)\./i;
 const ApiHost = /^https?:\/\/[^\/]*waimaimingtang\.com(:\d+)?\//i;
 
 function cleanToken(v) {
@@ -650,7 +633,7 @@ async function saveCredential() {
 
     const token = pickToken(header, url, params);
     if (!token) {
-        if (!ApiHost.test(url) || StaticPath.test(url)) return;
+        if (!ApiHost.test(url) || StaticPath.test(url) || QuietHost.test(url)) return;
         return diagnose({ method, url, header, body: req.body });
     }
 
@@ -689,7 +672,8 @@ async function saveCredential() {
     next.city = city;
     if (phone) next.mobile = phone;
     next.userName = "";
-    next.weak = weak && !next.mobile;
+    //只有「没手机号且没存过 uid」才算待补全，避免 v2 请求把已有 uid 的记录打回半成品
+    next.weak = weak && !next.mobile && !/^[0-9A-Za-z][0-9A-Za-z\-_]{7,}$/.test(`${next.userId || ""}`);
 
     if (old) Object.assign(old, next);
     else ctx.saved.push(next);
@@ -700,7 +684,7 @@ async function saveCredential() {
     const grew = (!before && (weak || Boolean(uid || phone))) || (before && ((!before.mobile && next.mobile) || (!before.userId && next.userId)));
     if (!grew) return;
 
-    if (throttled(`${next.mobile || next.userId || next.token}`)) return;
+    if (throttled(next.token)) return;
 
     const tip = [
         `账号 ${accountName(next)}${next.weak ? "（凭证待补全）" : ""}`,
