@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.2.1
+歪麦霸王餐兑换 · v1.2.2
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.2.2  2026-12-11  返回结构兼容 JSON 字符串与多层 data；权益类型缺失时按字段兜底，不再打印原始 JSON；已兑换、库存不足等业务提示按提示展示
 v1.2.1  2026-12-11  账号标识改为 openid 脱敏优先，与签到脚本统一；账号去重按 openid 认领
 v1.2.0  2026-12-11  通知里的账号标识改成 uid 缩写，与签到脚本一致
 v1.1.0  2026-12-11  兑换接口对齐 v2 RSA+AES 加密层；口令、城市取凭证不写死
@@ -47,7 +48,7 @@ async function run(users) {
     for (const user of users) {
         try {
             const line = await user.exchange();
-            ctx.success++;
+            if (`${line}`.includes("✅")) ctx.success++;
             emit(`[${accountName(user)}] ${line}`);
         } catch (e) {
             emit(`[${accountName(user)}] ⛔️ ${e?.message || e}`);
@@ -87,23 +88,37 @@ class UserInfo {
         };
     }
 
-    //统一走加密接口，业务码异常直接抛错
+    //统一走加密接口，业务码异常直接抛错（数字/字符串 200 都算成功）
     async call(path, payload = {}) {
         const res = await callEncrypted(path, payload, this.headers);
-        debugLog(path.split("/").pop(), { code: res?.code, msg: res?.msg });
-        if (res?.code && res.code !== 200) throw new Error(res?.msg || "兑换失败，稍后再试");
+        const code = `${res?.code ?? res?.resultCode ?? ""}`;
+        debugLog(path.split("/").pop(), { code, msg: res?.msg });
+        if (code && code !== "200" && code !== "0") throw new Error(`${res?.msg || res?.message || "兑换失败，稍后再试"}`);
         return res;
     }
 
     async exchange() {
         const argCode = (typeof $argument !== "undefined" && $argument?.exchange_code) || "";
         const code = (`${argCode}` || "").trim() || DEFAULT_CODE;
-        const res = await this.call(Api.exchange, {
-            exchangeCode: code,
-            serviceNoStr: "api_exchange_code",
-            city: this.city
-        });
-        return exchangeRewardLine(normalizeData(res?.data));
+        let res;
+        try {
+            res = await this.call(Api.exchange, {
+                exchangeCode: code,
+                serviceNoStr: "api_exchange_code",
+                city: this.city
+            });
+        } catch (e) {
+            const msg = `${e?.message || e}`;
+            //已兑换、库存不足这类是业务提示，不算失败，不刷红
+            if (/已兑换|已领取|已参与|重复|库存|口令|无效|不存在/.test(msg)) return `ℹ️ ${msg}`;
+            throw e;
+        }
+        const data = normalizeData(pickData(res));
+        if (!hasReward(data)) {
+            debugLog("兑换返回无权益字段", res);
+            return `ℹ️ 已提交 ｜ 服务端没返回权益明细${res?.msg && `${res.msg}` !== "success" ? `（${res.msg}）` : ""}`;
+        }
+        return exchangeRewardLine(data);
     }
 }
 
@@ -180,32 +195,70 @@ function unwrap(value) {
 
 /* ------------------------------ 奖励文案 ------------------------------ */
 
-//奖励配置可能嵌在 exchangeJsonConfig 各子对象里，统一摊平到顶层
+//业务体可能在 data 里再包一层，逐层剥到有内容的对象
+function pickData(res) {
+    let cur = toObjDeep(res?.data);
+    for (let i = 0; i < 3 && cur && typeof cur === "object"; i++) {
+        const keys = Object.keys(cur);
+        if (keys.length !== 1 || keys[0] !== "data") break;
+        cur = toObjDeep(cur.data);
+    }
+    return cur && typeof cur === "object" ? cur : {};
+}
+
+//奖励配置可能藏在 exchangeJsonConfig 各子对象里，值是 JSON 字符串也要能摊平
 function normalizeData(data) {
-    if (!data || typeof data !== "object") return {};
-    const out = { ...data };
-    const cfg = data.exchangeJsonConfig || {};
+    const base = toObjDeep(data) || {};
+    const out = { ...base };
+    const cfg = toObjDeep(base.exchangeJsonConfig) || {};
     const groups = ["exchangeOverbear", "exchangeVip", "exchangeTicket", "exchangeRedPackage"];
     for (const g of groups) {
-        Object.assign(out, cfg[g] || {});
+        Object.assign(out, toObjDeep(cfg[g]) || {});
+    }
+    const nested = ["exchangeResult", "result", "detail", "awardInfo"];
+    for (const k of nested) {
+        const sub = toObjDeep(base[k]);
+        if (sub && typeof sub === "object") Object.assign(out, sub);
     }
     return out;
 }
 
-// exchangeType：1 会员 2 饭票 3 霸王餐 4 多返券
+//有没有可展示的权益字段
+function hasReward(d) {
+    return ["exchangeType", "vipDay", "ticketNumber", "returnMoney", "redPackageMoney"].some(k => d && d[k] !== undefined && d[k] !== null && `${d[k]}` !== "");
+}
+
+// exchangeType：1 会员 2 饭票 3 霸王餐 4 多返券；类型缺失时按存在的字段兜底，不打印原始 JSON
 function exchangeRewardLine(data) {
-    switch (data.exchangeType) {
-        case 1:
-            return `✅ 兑换成功 ｜ 歪麦会员 ${data.vipDay || 0} 天`;
-        case 2:
-            return `✅ 兑换成功 ｜ 饭票 ${data.ticketNumber || 0} 张`;
-        case 3:
-            return `✅ 兑换成功 ｜ 【${data.shopName || ""}店】霸王餐一份，金额 ${data.returnMoney || 0} 元${data.expiredDate ? `，${data.expiredDate} 后过期` : ""}`;
-        case 4:
-            return `✅ 兑换成功 ｜ ${data.redPackageMoney || 0} 元多返券 ×${data.redPackageNumber || 1}`;
-        default:
-            return `✅ 兑换成功 ｜ ${JSON.stringify(data)}`;
+    const type = `${data.exchangeType ?? data.type ?? ""}`;
+    switch (type) {
+        case "1":
+            return `✅ 兑换成功 ｜ 歪麦会员 ${data.vipDay ?? 0} 天`;
+        case "2":
+            return `✅ 兑换成功 ｜ 饭票 ${data.ticketNumber ?? 0} 张`;
+        case "3":
+            return `✅ 兑换成功 ｜ 【${data.shopName || ""}店】霸王餐一份，金额 ${data.returnMoney ?? 0} 元${data.expiredDate ? `，${data.expiredDate} 后过期` : ""}`;
+        case "4":
+            return `✅ 兑换成功 ｜ ${data.redPackageMoney ?? 0} 元多返券 ×${data.redPackageNumber ?? 1}`;
     }
+    const parts = [];
+    if (data.vipDay) parts.push(`会员 ${data.vipDay} 天`);
+    if (data.ticketNumber) parts.push(`饭票 ${data.ticketNumber} 张`);
+    if (data.returnMoney) parts.push(`霸王餐 ${data.returnMoney} 元`);
+    if (data.redPackageMoney) parts.push(`多返券 ${data.redPackageMoney} 元`);
+    if (parts.length) return `✅ 兑换成功 ｜ ${parts.join("，")}`;
+    return `✅ 兑换成功 ｜ 服务端没返回权益类型`;
+}
+
+//JSON 字符串、双层 JSON 字符串都转成对象
+function toObjDeep(v) {
+    let cur = v;
+    for (let i = 0; i < 3 && typeof cur === "string"; i++) {
+        const next = parseJson(`${cur}`.trim());
+        if (!next) break;
+        cur = next;
+    }
+    return cur;
 }
 
 /* ------------------------------ 加密 ------------------------------ */
