@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.4.1
+歪麦霸王餐 · v1.4.2
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.4.2  2026-12-11  去掉单账号兜底，按 uid/token/手机号认领记录，修复不同来源互相覆盖导致的重复通知
 v1.4.1  2026-12-11  抓凭证降噪：静态资源与埋点不再发诊断，支持 Cookie 取 token，同手机号共用一条记录
 v1.4.0  2026-12-11  抓凭证加诊断：token 支持请求头/链接/请求体多来源提取，抓不到时上报域名、路径与请求头清单
 v1.3.9  2026-12-11  修复抓凭证被静默吞掉：无账号字段也按 token 建号，请求体解密失败容错，去重键空 uid 退化为 token
@@ -557,10 +558,15 @@ async function saveCredential() {
     const uid = String(params.userId || "");
     const phone = params.phoneNumber ? String(params.phoneNumber) : "";
 
-    const byId = ctx.saved.find(e => String(e.userId || "") === uid);
+    //只按 uid / token / 手机号认领记录，不再用「只有一个账号」兜底，否则不同来源会互相覆盖
+    const byId = uid ? ctx.saved.find(e => String(e.userId || "") === uid) : null;
     const byToken = ctx.saved.find(e => e.token === token);
     const byMobile = phone ? ctx.saved.find(e => `${e.mobile || ""}` === phone) : null;
-    const old = byId || byToken || byMobile || (ctx.saved.length === 1 ? ctx.saved[0] : null);
+    const old = byId || byToken || byMobile || null;
+
+    //既不是已知账号、也没有任何账号标识的请求（如登录前探测）不建号，避免脏记录
+    if (!old && !(uid || phone)) return;
+
     const before = old ? { userId: old.userId || "", mobile: old.mobile || "" } : null;
 
     //服务端不下发昵称；本次拿到的字段覆盖，没拿到的保留旧值，占位名不入库
@@ -575,10 +581,11 @@ async function saveCredential() {
 
     if (old) Object.assign(old, next);
     else ctx.saved.push(next);
+    ctx.saved = prune(ctx.saved);
     $.setjson(ctx.saved, CkName);
 
-    //仅新账号或本次补齐了手机号/UID 才通知，token 刷新静默保存
-    const grew = !before || (!before.mobile && next.mobile) || (!before.userId && next.userId);
+    //仅首次拿到账号标识、或本次补齐了手机号/UID 才通知，token 刷新静默保存
+    const grew = (!before && Boolean(uid || phone)) || (before && ((!before.mobile && next.mobile) || (!before.userId && next.userId)));
     if (!grew) return;
 
     const tip = [
@@ -627,8 +634,12 @@ function dedupeById(list) {
         merged.userName = cleanName(prev.userName) || cleanName(item.userName);
         out[hit] = merged;
     }
-    //有手机号或数字 uid 的记录才算有效；存在有效记录时，顺手清掉 H5 那边留下的空壳
-    const merged = mergeByMobile(out);
+    return mergeByMobile(out);
+}
+
+//有手机号或数字 uid 的记录才算有效；存在有效记录时，清掉 H5 那边留下的空壳
+function prune(list) {
+    const merged = mergeByMobile(list);
     const isSolid = e => Boolean(`${e.mobile || ""}`) || /^\d+$/.test(`${e.userId || ""}`);
     return merged.some(isSolid) ? merged.filter(isSolid) : merged;
 }
