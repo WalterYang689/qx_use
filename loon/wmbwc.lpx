@@ -41,7 +41,7 @@ request if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/u
 cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${task_enable}, tag="歪麦签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=300
 
 # 每周三口令兑换（独立脚本 wmdh.js）
-cron ${exchange_cron} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmdh.js", {exchange_code: "${exchange_code}"}) with enable=${exchange_enable}, tag="歪麦兑换", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=120
+cron ${exchange_cron} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmdh.js", {${exchange_code}}) with enable=${exchange_enable}, tag="歪麦兑换", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=120
 
 [MITM]
 
