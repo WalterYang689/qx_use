@@ -227,7 +227,7 @@ async function saveCredential() {
     $.setjson(ctx.saved, CkName);
 
     const tip = [
-        `账号 ${next.userName}`,
+        `账号 ${accountTag(next)}`,
         ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
         "可关闭「获取CK」"
     ].filter(Boolean).join(" ｜ ");
