@@ -1,9 +1,10 @@
 /*
-晓晓优选签到 · v1.0.9
+晓晓优选签到 · v1.0.10
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.0.10  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
 v1.0.9  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
 v1.0.8  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，术语统一为「凭证」，报错与标题表述同步优化
 v1.0.7  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
@@ -60,7 +61,7 @@ async function run(users) {
             await user.run();
             ctx.success++;
         } catch (e) {
-            emit(`⛔️ [${user.userName}] ${e?.message || e}`);
+            emit(`⛔️ [${accountTag(user)}] ${e?.message || e}`);
         }
     }
     $.title = `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`;
@@ -72,6 +73,8 @@ async function run(users) {
 class UserInfo {
     constructor(raw, index) {
         this.token = raw.token || raw;
+        this.userId = raw.userId || "";
+        this.mobile = raw.mobile || "";
         this.userName = raw.userName || `账号${index}`;
         this.ckStatus = true;
     }
@@ -175,6 +178,7 @@ class UserInfo {
         const energyAfter = await this.getEnergy();
         const userInfo = await this.getUserInfo();
         const nick = userInfo?.nick?.trim() || this.userName;
+        const tagUser = { userName: nick, mobile: this.mobile || userInfo?.mobile || "", userId: this.userId };
         const taskDesc = taskLines.desc;
         const days = panel.continuousDays ?? sign?.continuousDays ?? 0;
         const lines = [
@@ -182,7 +186,7 @@ class UserInfo {
             `${signLine}${taskDesc}`,
             boxLine
         ].filter(Boolean);
-        emit(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${lines.join("\n")}`);
+        emit(`[${accountTag(tagUser)}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${lines.join("\n")}`);
         if (!this.ckStatus) throw new Error("凭证已失效，重新抓一次");
     }
 
@@ -328,6 +332,7 @@ async function saveCredential() {
     const next = {
         userId: body?.data?.identityId,
         token: header["xx-token"],
+        mobile: body?.data?.mobile || "",
         userName: body?.data?.mobile
     };
 
@@ -345,6 +350,27 @@ async function saveCredential() {
 }
 
 /* ------------------------------ 工具 ------------------------------ */
+
+//账号标识：展示名优先昵称，标识位手机号优先（脱敏），展示名已是手机号时改用 User ID 兜底
+function accountTag(user) {
+    const name = user.userName || `账号${user.index || 1}`;
+    const looksPhone = /\d{3}\*{0,4}\d{4}/.test(name);
+    let tag = "";
+    if (user.mobile && !looksPhone) tag = maskPhone(user.mobile);
+    else if (user.userId) tag = idTag(user.userId);
+    return tag ? `${name} · ${tag}` : name;
+}
+
+function maskPhone(phone) {
+    const s = String(phone || "");
+    if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
+    return s;
+}
+
+function idTag(id) {
+    const s = String(id || "");
+    return s ? `ID:${s.slice(-4)}` : "";
+}
 
 //同一账号的重复条目合并成一条：保留最新字段，用户名优先用真实昵称
 function dedupeById(list) {

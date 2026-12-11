@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.1.0
+歪麦霸王餐兑换 · v1.1.1
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.1  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
 v1.1.0  2026-12-11  兑换接口对齐 v2 RSA+AES 加密层，修复响应解密 padding 报错；口令、城市取凭证不写死
 v1.0.0  2026-12-11  从签到脚本拆出的周三口令兑换，复用 wmbwc_data 凭证
 
@@ -46,9 +47,9 @@ async function run(users) {
         try {
             const line = await user.exchange();
             ctx.success++;
-            emit(`[${user.userName}] ${line}`);
+            emit(`[${accountTag(user)}] ${line}`);
         } catch (e) {
-            emit(`[${user.userName}] ⛔️ ${e?.message || e}`);
+            emit(`[${accountTag(user)}] ⛔️ ${e?.message || e}`);
         }
         await $.wait(2000 + Math.random() * 3000);
     }
@@ -61,6 +62,7 @@ class UserInfo {
     constructor(raw, index) {
         this.token = raw.token || "";
         this.userId = raw.userId || "";
+        this.mobile = raw.mobile || "";
         this.city = raw.city || "";
         this.userName = raw.userName || `账号${index}`;
         this.deviceId = raw.deviceId || uuid();
@@ -453,6 +455,27 @@ function debugLog(tag, payload) {
 }
 
 /* ------------------------------ 工具 ------------------------------ */
+
+//账号标识：展示名优先昵称，标识位手机号优先（脱敏），展示名已是手机号时改用 User ID 兜底
+function accountTag(user) {
+    const name = user.userName || `账号${user.index || 1}`;
+    const looksPhone = /\d{3}\*{0,4}\d{4}/.test(name);
+    let tag = "";
+    if (user.mobile && !looksPhone) tag = maskPhone(user.mobile);
+    else if (user.userId) tag = idTag(user.userId);
+    return tag ? `${name} · ${tag}` : name;
+}
+
+function maskPhone(phone) {
+    const s = String(phone || "");
+    if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
+    return s;
+}
+
+function idTag(id) {
+    const s = String(id || "");
+    return s ? `ID:${s.slice(-4)}` : "";
+}
 
 //同一账号的重复条目合并成一条：保留最新字段，用户名优先用真实昵称
 function dedupeById(list) {

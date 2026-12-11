@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.0
+歪麦霸王餐 · v1.3.1
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.1  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
 v1.3.0  2026-12-11  周三口令兑换迁出到独立脚本 wmdh.js，本脚本只保留签到
 v1.2.0  2026-12-11  新增周三口令兑换任务，独立定时开关与口令配置，复用现有凭证
 v1.1.1  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
@@ -55,7 +56,7 @@ async function run(users) {
             await user.report(signLine);
             ctx.success++;
         } catch (e) {
-            emit(`⛔️ [${user.userName}] ${e?.message || e}`);
+            emit(`⛔️ [${accountTag(user)}] ${e?.message || e}`);
         }
     }
     $.msg($.name, `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`, ctx.lines.join("\n"));
@@ -67,6 +68,7 @@ class UserInfo {
     constructor(raw, index) {
         this.token = raw.token || "";
         this.userId = raw.userId || "";
+        this.mobile = raw.mobile || "";
         this.city = raw.city || "";
         this.userName = raw.userName || `账号${index}`;
         this.deviceId = raw.deviceId || uuid();
@@ -119,7 +121,7 @@ class UserInfo {
         const [earn, balance] = await Promise.all([this.call(Api.earningHome), this.balance()]);
         const d = earn?.data || {};
 
-        emit(`[${this.userName}] ${signLine}`);
+        emit(`[${accountTag(this)}] ${signLine}`);
         emit(`金币 ${money(d.goldIncome)} ｜ 待领 ${money(d.pendingGoldAmount)}`);
         const task = signTaskLine(d);
         if (task) emit(task);
@@ -487,6 +489,7 @@ async function saveCredential() {
         userId: params.userId,
         token: header["token"],
         city: params.city || "信阳市",
+        mobile: info?.phoneNumber || "",
         userName: `${info?.nickName || ""}`.trim() || info?.phoneNumber || `账号${ctx.saved.length + 1}`,
         deviceId: header["x-device-id"] || uuid()
     };
@@ -505,6 +508,27 @@ async function saveCredential() {
 }
 
 /* ------------------------------ 工具 ------------------------------ */
+
+//账号标识：展示名优先昵称，标识位手机号优先（脱敏），展示名已是手机号时改用 User ID 兜底
+function accountTag(user) {
+    const name = user.userName || `账号${user.index || 1}`;
+    const looksPhone = /\d{3}\*{0,4}\d{4}/.test(name);
+    let tag = "";
+    if (user.mobile && !looksPhone) tag = maskPhone(user.mobile);
+    else if (user.userId) tag = idTag(user.userId);
+    return tag ? `${name} · ${tag}` : name;
+}
+
+function maskPhone(phone) {
+    const s = String(phone || "");
+    if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
+    return s;
+}
+
+function idTag(id) {
+    const s = String(id || "");
+    return s ? `ID:${s.slice(-4)}` : "";
+}
 
 //同一账号的重复条目合并成一条：保留最新字段，用户名优先用真实昵称
 function dedupeById(list) {
