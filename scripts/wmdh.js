@@ -60,7 +60,7 @@ function loadUsers() {
     const saved = parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [];
     return saved.map((raw, i) => ({
         token: raw.token || "",
-        city: raw.city || "信阳市",
+        city: raw.city || "",
         userName: raw.userName || `账号${i + 1}`
     })).filter(u => u.token);
 }
