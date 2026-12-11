@@ -54,12 +54,12 @@ async function run(users) {
             ctx.success++;
         } catch (e) {
             if (ctx.lines.length) emit("");
-            emit(`👤 [${accountName(user)}]`);
-            emit(`⛔️ 签到失败：${e?.message || e}`);
+            emit(`${icon("account")} [${accountName(user)}]`);
+            emit(`${icon("error")} 签到失败：${e?.message || e}`);
         }
     }
     const fail = users.length - ctx.success;
-    $.title = `📊 共 ${users.length} 个账号 ｜ 💚 成功 ${ctx.success} 个` + (fail ? ` ｜ 💔 失败 ${fail} 个` : "");
+    $.title = `${icon("summary")} 共 ${users.length} 个账号 ｜ ${icon("success")} 成功 ${ctx.success} 个` + (fail ? ` ｜ ${icon("fail")} 失败 ${fail} 个` : "");
     await sendMsg(ctx.lines.join("\n"));
 }
 
@@ -184,7 +184,7 @@ class UserInfo {
             taskDesc ? `📋 任务：${taskDesc}` : ""
         ].filter(Boolean);
         if (ctx.lines.length) emit("");
-        emit(`👤 [${accountName(tagUser)}]`);
+        emit(`${icon("account")} [${accountName(tagUser)}]`);
         for (const line of lines) emit(line);
         if (!this.ckStatus) throw new Error("凭证已失效，重新抓一次");
     }
@@ -317,6 +317,47 @@ function debugLog(tag, payload) {
     $.log(typeof payload === "string" ? payload : $.toStr(payload) || `debug error => ${payload}`);
     $.log(`\n-----------${tag}------------\n`);
 }
+
+/* --- 通知图标 start --- */
+//状态与常用字段的图标，换风格只改这一张表
+const ICON = {
+    summary: "📊",
+    account: "👤",
+    success: "💚",
+    fail: "💔",
+    error: "⛔️",
+    warn: "⚠️",
+    info: "ℹ️",
+    pending: "⏳",
+    sign: "✨",
+    gift: "🎁",
+    coin: "🪙",
+    money: "💵",
+    wallet: "🏦",
+    profit: "📈",
+    task: "📋",
+    box: "🎁",
+    energy: "⚡",
+    vip: "👑",
+    expire: "⏳",
+    status: "📅",
+    key: "🔑",
+    result: "🎯"
+};
+
+//备选配色：换一套只需从数组里挑一个填到上面 ICON
+const ICON_CHOICES = {
+    success: ["💚", "✅", "🎉", "🌟", "🏆", "👍", "🍀", "💎", "🟢"],
+    fail: ["💔", "❌", "🥀", "😵", "🚫", "🙁", "😢", "💢", "🔴"],
+    warn: ["⚠️", "🟡", "🔔", "📢", "❗️", "🧐", "🟠"],
+    error: ["⛔️", "🚫", "❌", "😖", "🛑"]
+};
+
+//取图标：icon("success")；没登记的状态回落 info
+function icon(name) {
+    return ICON[`${name}`] || ICON.info;
+}
+/* --- 通知图标 end --- */
 
 /* ------------------------------ 抓凭证 ------------------------------ */
 

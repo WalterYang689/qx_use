@@ -40,12 +40,12 @@ async function main() {
             $.succCount++;
         } catch (e) {
             if ($.notifyMsg.length) DoubleLog("");
-            DoubleLog(`👤 [${accountName(user)}]`);
-            DoubleLog(`⛔️ 签到失败：${e.message || e}`);
+            DoubleLog(`${icon("account")} [${accountName(user)}]`);
+            DoubleLog(`${icon("error")} 签到失败：${e.message || e}`);
         }
     }
     const failCount = $.userList.length - $.succCount;
-    $.title = `📊 共 ${$.userList.length} 个账号 ｜ 💚 成功 ${$.succCount} 个` + (failCount ? ` ｜ 💔 失败 ${failCount} 个` : "");
+    $.title = `${icon("summary")} 共 ${$.userList.length} 个账号 ｜ ${icon("success")} 成功 ${$.succCount} 个` + (failCount ? ` ｜ ${icon("fail")} 失败 ${failCount} 个` : "");
     await sendMsg($.notifyMsg.join("\n"));
 }
 
@@ -166,7 +166,7 @@ class UserInfo {
         const d = earn?.data || {};
 
         if ($.notifyMsg.length) DoubleLog("");
-        DoubleLog(`👤 [${accountName(this)}]`);
+        DoubleLog(`${icon("account")} [${accountName(this)}]`);
         for (const line of [].concat(signLines || [])) DoubleLog(line);
         for (const line of this.rewardLines || []) DoubleLog(line);
         DoubleLog(`🪙 金币余额：${num(d.availableGold)}`);
@@ -645,6 +645,47 @@ async function fetchUserInfo(user) {
     if (!info) throw new Error(`用户信息解析失败（${obj?.code ?? ""}${obj?.message || obj?.msg || ""}）`);
     return info;
 }
+
+/* --- 通知图标 start --- */
+//状态与常用字段的图标，换风格只改这一张表
+const ICON = {
+    summary: "📊",
+    account: "👤",
+    success: "💚",
+    fail: "💔",
+    error: "⛔️",
+    warn: "⚠️",
+    info: "ℹ️",
+    pending: "⏳",
+    sign: "✨",
+    gift: "🎁",
+    coin: "🪙",
+    money: "💵",
+    wallet: "🏦",
+    profit: "📈",
+    task: "📋",
+    box: "🎁",
+    energy: "⚡",
+    vip: "👑",
+    expire: "⏳",
+    status: "📅",
+    key: "🔑",
+    result: "🎯"
+};
+
+//备选配色：换一套只需从数组里挑一个填到上面 ICON
+const ICON_CHOICES = {
+    success: ["💚", "✅", "🎉", "🌟", "🏆", "👍", "🍀", "💎", "🟢"],
+    fail: ["💔", "❌", "🥀", "😵", "🚫", "🙁", "😢", "💢", "🔴"],
+    warn: ["⚠️", "🟡", "🔔", "📢", "❗️", "🧐", "🟠"],
+    error: ["⛔️", "🚫", "❌", "😖", "🛑"]
+};
+
+//取图标：icon("success")；没登记的状态回落 info
+function icon(name) {
+    return ICON[`${name}`] || ICON.info;
+}
+/* --- 通知图标 end --- */
 
 /* ------------------------------ 抓凭证 ------------------------------ */
 async function getCookie() {
