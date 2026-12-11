@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.8
+歪麦霸王餐 · v1.3.9
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.9  2026-12-11  修复抓凭证被静默吞掉：无账号字段也按 token 建号，请求体解密失败容错，去重键空 uid 退化为 token
 v1.3.8  2026-12-11  UID 标识改为前后截取脱敏（前4+****+后4），不再完整展示
 v1.3.7  2026-12-11  消息类接口不带账号时空库静默跳过，不再抛错弹通知；资产叫法对齐页面（可提现麦粒/金币）
 v1.3.6  2026-12-11  签到通知补齐资产项：可提现/总余额/邀请/结算/当月返现/提现次数；金币接口对齐实证 gold/summary，展示可兑金币与起兑门槛
@@ -473,10 +474,10 @@ async function saveCredential() {
     const header = lowerKeys(typeof $request !== "undefined" ? $request.headers : {});
     if (!header["token"]) throw new Error("这次没拿到凭证，进「我的」页面再刷一次");
 
-    const params = parseJson(Aes.decrypt(bodyObject($request?.body).json || "", App.h5Key)) || {};
+    let params = {};
+    try { params = parseJson(Aes.decrypt(bodyObject($request?.body).json || "", App.h5Key)) || {}; } catch (e) { params = {}; }
     const uid = String(params.userId || "");
-    //消息类接口请求体不带账号：空库先静默，等带账号的接口建号；已有凭证时仅补手机号
-    if (!uid && !ctx.saved.length) return;
+    const phone = params.phoneNumber ? String(params.phoneNumber) : "";
 
     const byId = ctx.saved.find(e => String(e.userId || "") === uid);
     const byToken = ctx.saved.find(e => e.token === header["token"]);
@@ -490,7 +491,7 @@ async function saveCredential() {
     if (uid) next.userId = uid;
     const city = params.city || decodeURIComponent(header["city"] || "") || next.city || "信阳市";
     next.city = city;
-    if (params.phoneNumber) next.mobile = String(params.phoneNumber);
+    if (phone) next.mobile = phone;
     next.userName = "";
 
     if (old) Object.assign(old, next);
@@ -533,14 +534,14 @@ function maskUid(uid) {
     return `${s.slice(0, 4)}****${s.slice(-4)}`;
 }
 
-//同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，占位名视为空
+//同一账号合并成一条：有 userId 按 userId 归一，无则按 token；占位名视为空
 function dedupeById(list) {
     const out = [];
     for (const item of list || []) {
         if (!item || typeof item !== "object") continue;
         if (!item.token) continue;
-        const uid = String(item.userId || "");
-        const hit = out.findIndex(e => String(e.userId || "") === uid);
+        const key = String(item.userId || "") || `token:${item.token}`;
+        const hit = out.findIndex(e => (String(e.userId || "") || `token:${e.token}`) === key);
         if (hit < 0) { item.userName = cleanName(item.userName); out.push(item); continue; }
         const prev = out[hit];
         const merged = { ...prev, ...item };
