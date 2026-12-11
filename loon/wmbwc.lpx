@@ -5,12 +5,13 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-11
-#!version= 1.4.0
+#!version= 1.4.1
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 #
 # 更新说明
+# 1.4.1  2026-12-11  抓凭证收窄到 API 与 H5 会话域名，MITM 同步收窄，去掉静态资源与 CDN 干扰
 # 1.4.0  2026-12-11  抓凭证改为域名内全路径命中，抓不到时上报域名/路径/请求头便于定位
 # 1.3.4  2026-12-11  抓凭证规则放宽到 v1/v2 业务接口前缀，兼容端口，不再锁具体接口名
 # 1.3.3  2026-12-11  抓凭证规则兼容 v1/v2 域名与 :443 端口，匹配真实请求地址
@@ -39,8 +40,8 @@ exchange_code = input,"",tag=兑换口令,desc=周三兑换口令，口令变化
 
 [Script]
 
-# 抓取账号：打开 App →「我的」页面，抓完可把「获取CK」关掉；域名内任意请求都触发，凭证字段由脚本多来源识别
-request if ${url} ~= /waimaimingtang\.com/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
+# 抓取账号：打开 App →「我的」页面，抓完可把「获取CK」关掉；只抓 API 与 H5 会话域名，静态资源不参与
+request if ${url} ~= /^https?:\/\/(wmapp-api(-v2)?|wmh5)\.waimaimingtang\.com(:\d+)?\// then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
 
 # 每日自动签到
 cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${task_enable}, tag="歪麦签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=300
@@ -50,6 +51,6 @@ cron ${exchange_cron} then script("https://raw.githubusercontent.com/WalterYang6
 
 [MITM]
 
-hostname = *.waimaimingtang.com
+hostname = wmapp-api.waimaimingtang.com, wmapp-api-v2.waimaimingtang.com, wmh5.waimaimingtang.com
 
 [End of file.]

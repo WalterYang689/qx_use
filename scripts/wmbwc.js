@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.4.0
+歪麦霸王餐 · v1.4.1
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.4.1  2026-12-11  抓凭证降噪：静态资源与埋点不再发诊断，支持 Cookie 取 token，同手机号共用一条记录
 v1.4.0  2026-12-11  抓凭证加诊断：token 支持请求头/链接/请求体多来源提取，抓不到时上报域名、路径与请求头清单
 v1.3.9  2026-12-11  修复抓凭证被静默吞掉：无账号字段也按 token 建号，请求体解密失败容错，去重键空 uid 退化为 token
 v1.3.8  2026-12-11  UID 标识改为前后截取脱敏（前4+****+后4），不再完整展示
@@ -477,6 +478,10 @@ function debugLog(tag, payload) {
 //鉴权字段可能在请求头、链接参数或解密后的请求体里，按顺序找一遍
 const TokenKeys = ["token", "authorization", "x-token", "access-token", "accesstoken", "user-token", "usertoken", "auth-token", "waimai-token"];
 
+//静态资源与埋点请求没有凭证价值，也不再发诊断，避免通知刷屏
+const StaticPath = /\.(js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|map|mp4|json)(\?|$)/i;
+const ApiHost = /^https?:\/\/(wmapp-api(-v2)?|wmh5)\.waimaimingtang\.com(:\d+)?\//i;
+
 function cleanToken(v) {
     return `${v || ""}`.replace(/^Bearer\s+/i, "").trim();
 }
@@ -485,6 +490,15 @@ function pickToken(header, url, params) {
     for (const k of TokenKeys) {
         const t = cleanToken(header[k]);
         if (t) return t;
+    }
+    //H5 侧凭证放在 Cookie 里，形如 token=xxx; uid=yyy
+    const cookie = `${header["cookie"] || ""}`;
+    if (cookie) {
+        for (const part of cookie.split(/;\s*/)) {
+            const i = part.indexOf("=");
+            if (i < 0) continue;
+            if (/token$/i.test(part.slice(0, i).trim())) return cleanToken(part.slice(i + 1));
+        }
     }
     const m = /[?&](?:token|access_token|accessToken)=([^&#]+)/i.exec(`${url || ""}`);
     if (m) {
@@ -532,21 +546,28 @@ async function saveCredential() {
     try { params = parseJson(Aes.decrypt(bodyObject(req.body).json || "", App.h5Key)) || {}; } catch (e) { params = {}; }
 
     const token = pickToken(header, url, params);
-    if (!token) return diagnose({ method, url, header, body: req.body });
+    if (!token) {
+        if (!ApiHost.test(url) || StaticPath.test(url)) return;
+        return diagnose({ method, url, header, body: req.body });
+    }
+
+    //H5 的 cookie 凭证优先级低于 App 接口，已有账号就不再重复写入
+    if (/^https?:\/\/wmh5\./i.test(url) && ctx.saved.length) return;
 
     const uid = String(params.userId || "");
     const phone = params.phoneNumber ? String(params.phoneNumber) : "";
 
     const byId = ctx.saved.find(e => String(e.userId || "") === uid);
     const byToken = ctx.saved.find(e => e.token === token);
-    const old = byId || byToken || (ctx.saved.length === 1 ? ctx.saved[0] : null);
+    const byMobile = phone ? ctx.saved.find(e => `${e.mobile || ""}` === phone) : null;
+    const old = byId || byToken || byMobile || (ctx.saved.length === 1 ? ctx.saved[0] : null);
     const before = old ? { userId: old.userId || "", mobile: old.mobile || "" } : null;
 
     //服务端不下发昵称；本次拿到的字段覆盖，没拿到的保留旧值，占位名不入库
     const next = old ? { ...old } : {};
     next.token = token;
     next.deviceId = header["x-device-id"] || next.deviceId || uuid();
-    if (uid) next.userId = uid;
+    if (uid && !(/^\d+$/.test(`${next.userId || ""}`) && !/^\d+$/.test(uid))) next.userId = uid;
     const city = params.city || decodeURIComponent(header["city"] || "") || next.city || "信阳市";
     next.city = city;
     if (phone) next.mobile = phone;
@@ -606,6 +627,26 @@ function dedupeById(list) {
         merged.userName = cleanName(prev.userName) || cleanName(item.userName);
         out[hit] = merged;
     }
+    //有手机号或数字 uid 的记录才算有效；存在有效记录时，顺手清掉 H5 那边留下的空壳
+    const merged = mergeByMobile(out);
+    const isSolid = e => Boolean(`${e.mobile || ""}`) || /^\d+$/.test(`${e.userId || ""}`);
+    return merged.some(isSolid) ? merged.filter(isSolid) : merged;
+}
+
+//同一手机号就是同一账号：App 与 H5 两套标识会各建一条，合并成一条并保留数字 uid
+function mergeByMobile(list) {
+    const out = [];
+    for (const item of list) {
+        const mobile = `${item.mobile || ""}`;
+        const hit = mobile ? out.findIndex(e => `${e.mobile || ""}` === mobile) : -1;
+        if (hit < 0) { out.push(item); continue; }
+        const prev = out[hit];
+        const merged = { ...prev, ...item };
+        const prevId = `${prev.userId || ""}`, nextId = `${item.userId || ""}`;
+        merged.userId = /^\d+$/.test(prevId) ? prevId : (/^\d+$/.test(nextId) ? nextId : nextId || prevId);
+        merged.userName = cleanName(prev.userName) || cleanName(item.userName);
+        out[hit] = merged;
+    }
     return out;
 }
 
@@ -644,6 +685,10 @@ function uuid() {
         await saveCredential();
         return;
     }
+    //加载时把合并、清理后的结果写回，旧的重复条目不再留着
+    const stored = parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [];
+    if (stored.length !== ctx.saved.length) $.setjson(ctx.saved, CkName);
+
     const users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
     if (!users.length) {
         $.msg($.name, "⛔️ 没有凭证", "打开 App 进「我的」页面抓一次凭证");
