@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.5
+歪麦霸王餐 · v1.3.6
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.6  2026-12-11  签到通知补齐资产项：可提现/总余额/邀请/结算/当月返现/提现次数；金币接口对齐实证 gold/summary，展示可兑金币与起兑门槛
 v1.3.5  2026-12-11  按新抓包修正凭证提取：手机号/UID 取自请求体，老失效接口响应不再解析；清空历史占位名，标识落到手机号或 UID
 v1.3.4  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
 v1.3.3  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
@@ -34,7 +35,7 @@ const App = {
 const Api = {
     signStatus: "/bwc/sign-in/status",
     signIn: "/bwc/sign-in/sign",
-    earningHome: "/bwc/waimaimt-web-bwc/user/task/earning/home",
+    earningSummary: "/bwc/waimaimt-web-bwc/user/task/earning/gold/summary",
     balance: userId => `/fission/account/balance/${userId}`
 };
 
@@ -122,14 +123,12 @@ class UserInfo {
 
     //签到结果 + 金币 + 余额，一个账号一段
     async report(signLine) {
-        const [earn, balance] = await Promise.all([this.call(Api.earningHome), this.balance()]);
+        const [earn, balance] = await Promise.all([this.call(Api.earningSummary), this.balance()]);
         const d = earn?.data || {};
 
         emit(`[${accountName(this)}] ${signLine}`);
-        emit(`金币 ${money(d.goldIncome)} ｜ 待领 ${money(d.pendingGoldAmount)}`);
-        const task = signTaskLine(d);
-        if (task) emit(task);
-        emit(`账户余额 ${money(balance?.accountBalance)} ｜ 总余额 ${money(balance?.totalBalance)} ｜ 已提现 ${balance?.withdrawCount ?? 0} 次`);
+        emit(`可兑金币 ${money(d.availableGold)} ｜ 起兑 ${money(d.minimumExchangeNum)}`);
+        emit(`可提现 ${money(balance?.accountBalance)} ｜ 总余额 ${money(balance?.totalBalance)} ｜ 邀请 ${money(balance?.invitationBalance)} ｜ 结算 ${money(balance?.settlementBalance)} ｜ 当月返现 ${money(balance?.monthRebate)} ｜ 已提现 ${balance?.withdrawCount ?? 0} 次`);
     }
 
     //余额走明文接口
@@ -457,18 +456,6 @@ function money(v) {
     if (v === null || v === undefined || v === "") return "0.00";
     const n = Number(v);
     return isNaN(n) ? `${v}` : n.toFixed(2);
-}
-
-//签到任务进度与下一档连续奖励
-function signTaskLine(data) {
-    const task = (data.signInTaskList || [])[0];
-    if (!task) return "";
-    const days = task.continuousSignInDays ?? 0;
-    const tier = (task.continuousRewardTiers || []).find(e => !e.claimed && e.days > days);
-    return [
-        task.targetCount ? `签到进度 ${task.nowCount ?? 0}/${task.targetCount} 天` : "",
-        tier ? `再签 ${tier.days - days} 天得 ${tier.awardNumber} 金币` : ""
-    ].filter(Boolean).join(" ｜ ");
 }
 
 function debugLog(tag, payload) {
