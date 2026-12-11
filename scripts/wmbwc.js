@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.4.2
+歪麦霸王餐 · v1.4.3
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.4.3  2026-12-12  通知改成一字段一行：签到、连续天数、金币、起兑、会员、到期分开写，多账号之间空行分隔
 v1.4.2  2026-12-12  会员信息改按 App 报文调用（application: app、body 带 userId），抓凭证时顺带存 userId
 v1.4.1  2026-12-12  签到后顺带领累计签到奖励（7/14/21/28 天档），领到才提示
 v1.4.0  2026-12-12  签到改走金币中心「每日签到得金币」的领取接口，按当天档位领，签完复查
@@ -45,10 +46,13 @@ async function main() {
             await user.account(signLine);
             $.succCount++;
         } catch (e) {
-            DoubleLog(`⛔️ [${accountName(user)}] ${e.message || e}`);
+            if ($.notifyMsg.length) DoubleLog("");
+            DoubleLog(`[${accountName(user)}]`);
+            DoubleLog(`⛔️ 签到失败：${e.message || e}`);
         }
     }
-    $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
+    const failCount = $.userList.length - $.succCount;
+    $.title = `共 ${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个` + (failCount ? ` ｜ 失败 ${failCount} 个` : "");
     await sendMsg($.notifyMsg.join("\n"));
 }
 
@@ -100,7 +104,7 @@ class UserInfo {
         const item = todaySlot(task);
         if (isSlotSigned(item)) {
             await this.claimTiers();
-            return `✨ 今日已签到 ｜ 连续 ${days} 天`;
+            return ["✨ 今日已签到"].concat(days > 0 ? [`🔥 连续签到：${days} 天`] : []);
         }
         if (!item) throw new Error("签到任务里没有今天的档位，稍后再试");
         const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
@@ -112,7 +116,7 @@ class UserInfo {
         const code = `${res?.code ?? ""}`;
         if (code === "4302") {
             await this.claimTiers();
-            return `✨ 今日已签到 ｜ 连续 ${days} 天`;
+            return ["✨ 今日已签到"].concat(days > 0 ? [`🔥 连续签到：${days} 天`] : []);
         }
         if (code !== "200") throw new Error(`${res?.msg ?? ""}`.trim() || `签到失败（${code || "无返回"}）`);
         //领完再查一次，确认状态和天数
@@ -126,9 +130,11 @@ class UserInfo {
         }
         const got = `${res?.data?.rewardValue ?? ""}`.trim();
         const boost = `${res?.data?.boostRewardValue ?? ""}`.trim();
-        const bonus = boost && boost !== "0" ? `（含加成 ${boost}）` : "";
+        const lines = [`✅ 签到成功${got ? `：+${got} 金币` : ""}`];
+        if (boost && boost !== "0") lines.push(`🎁 连续加成：+${boost} 金币`);
+        if (daysAfter > 0) lines.push(`🔥 连续签到：${daysAfter} 天`);
         await this.claimTiers();
-        return `✅ 签到成功${got ? ` +${got} 金币${bonus}` : ""} ｜ 连续 ${daysAfter} 天`;
+        return lines;
     }
 
     //累计签到奖励（7/14/21/28 天），够档就领，领到才提示
@@ -161,18 +167,20 @@ class UserInfo {
         if (!task) throw new Error("没有找到每日签到任务，App 里看一眼是否下线");
         return task;
     }
-    //金币（签到后输出，一个账号一段）
-    async account(signLine) {
+    //金币（签到后输出，一个账号一段，一个字段一行）
+    async account(signLines) {
         const earn = await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/gold/summary`);
         const d = earn?.data || {};
 
-        DoubleLog(`[${accountName(this)}] ${signLine}`);
+        if ($.notifyMsg.length) DoubleLog("");
+        DoubleLog(`[${accountName(this)}]`);
+        for (const line of [].concat(signLines || [])) DoubleLog(line);
         for (const line of this.rewardLines || []) DoubleLog(line);
-        DoubleLog(`金币 ${num(d.availableGold)} ｜ 起兑 ${num(d.minimumExchangeNum)}`);
+        DoubleLog(`🪙 金币：${num(d.availableGold)}`);
+        if (d.minimumExchangeNum !== undefined) DoubleLog(`🎯 起兑：${num(d.minimumExchangeNum)}`);
         const task = signTaskLine(d);
         if (task) DoubleLog(task);
-        const vip = memberLine(this, await this.member(), await this.userInfo());
-        if (vip) DoubleLog(vip);
+        for (const line of memberLines(this, await this.member(), await this.userInfo())) DoubleLog(line);
     }
     //实时用户信息（含会员到期），失败返回空对象
     async userInfo() {
@@ -491,23 +499,29 @@ function signTaskLine(d) {
     return parts.join(" ｜ ");
 }
 
-//会员状态：优先实时接口的 vipEndDate，等级名取会员信息接口，凭证快照只兜底
-function memberLine(user, info, live) {
+//会员状态：优先实时接口的 vipEndDate，等级名取会员信息接口，凭证快照只兜底；一个字段一行
+function memberLines(user, info, live) {
     //老凭证没存 userId，实时查询调不了，直接提示重抓
-    if (!live && user && !user.userId) return "👑 会员：信息待更新，重新抓一次凭证";
+    if (!live && user && !user.userId) return ["👑 会员：信息待更新", "💡 重新抓一次凭证即可显示到期时间"];
     const flat = flattenObj(info || {});
     const name = pickLevel(flat) || vipTypeName((live && live.vipType) || (user && user.vipType));
     const expire = toTime(live && (live.vipEndDate || live.vipEnd)) || pickExpire(flat) || toTime(user && user.vipEnd);
     const days = pickDays(flat);
-    const head = name ? `👑 会员：${name}` : "👑 会员";
+    const lines = [`👑 会员：${name || "未查到"}`];
     if (!expire) {
-        if (days === null) return name ? `${head} ｜ 到期时间未知` : "👑 会员：未查到会员信息";
-        return `${head} ｜ ${days > 0 ? `剩余 ${days} 天` : "已过期"}`;
+        if (days !== null) lines.push(days > 0 ? `⏳ 剩余：${days} 天` : "⏳ 状态：已过期");
+        return lines;
     }
     const left = Math.ceil((expire - Date.now()) / 86400000);
-    if (left > 0) return `${head} ｜ 到期 ${fmtDateTime(expire)} ｜ 剩余 ${left} 天`;
-    const over = Math.floor((Date.now() - expire) / 86400000);
-    return `${head} ｜ 到期 ${fmtDateTime(expire)} ｜ 已过期${over > 1 ? ` ${over} 天` : ""}`;
+    if (left > 0) {
+        lines.push(`⏳ 到期：${fmtDateTime(expire)}`);
+        lines.push(`📅 剩余：${left} 天`);
+    } else {
+        const over = Math.floor((Date.now() - expire) / 86400000);
+        lines.push(`⏳ 到期：${fmtDateTime(expire)}`);
+        lines.push(`📅 状态：已过期${over > 0 ? ` ${over} 天` : ""}`);
+    }
+    return lines;
 }
 
 //vipType 兜个中文名，接口没下发等级名时不至于空着

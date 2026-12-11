@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.3.0
+歪麦霸王餐兑换 · v1.3.1
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.3.1  2026-12-12  通知顶部显示本次兑换口令，结果、会员、到期分行展示，多账号空行分隔
 v1.3.0  2026-12-12 兑换后会员信息改按 App 报文实时查询，老凭证缺 userId 时提示重抓；兑换结果以服务端 msg 为准不误报成功
 v1.2.9  2026-12-12  没有兑换内容一律不报成功；空响应、乱码响应按失败提示，不再被当成成功
 v1.2.8  2026-12-12  兑换结果按业务层判定，外层成功内层失败不再误报成功；通知补失败数；会员状态文案与签到脚本统一
@@ -60,23 +61,33 @@ const ctx = {
 
 /* ------------------------------ 主流程 ------------------------------ */
 
+//当前口令：插件设置里填的优先，没填用默认
+function currentCode() {
+    const argCode = (typeof $argument !== "undefined" && $argument?.exchange_code) || "";
+    return (`${argCode}` || "").trim() || DEFAULT_CODE;
+}
+
 //周三口令兑换，串行间隔 2-5 秒
 async function run(users) {
+    const code = currentCode();
     let fail = 0;
     for (const user of users) {
         try {
-            const r = await user.exchange();
+            const r = await user.exchange(code);
             r.ok ? ctx.success++ : fail++;
-            emit(`[${accountName(user)}] ${r.text}`);
-            const vip = memberLine(user, await user.member(), await user.userInfo());
-            if (vip) emit(vip);
+            emit("");
+            emit(`[${accountName(user)}]`);
+            emit(`📩 兑换结果：${stripIcon(r.text)}`);
+            for (const line of memberLines(user, await user.member(), await user.userInfo())) emit(line);
         } catch (e) {
             fail++;
-            emit(`[${accountName(user)}] ⛔️ ${e?.message || e}`);
+            emit("");
+            emit(`[${accountName(user)}]`);
+            emit(`⛔️ 兑换失败：${e?.message || e}`);
         }
         await $.wait(2000 + Math.random() * 3000);
     }
-    const summary = `共 ${users.length} 个账号,成功 ${ctx.success} 个${fail ? `,失败 ${fail} 个` : ""}`;
+    const summary = `🔑 口令：${code}　共 ${users.length} 个账号 ｜ 成功 ${ctx.success} 个` + (fail ? ` ｜ 失败 ${fail} 个` : "");
     $.msg($.name, summary, ctx.lines.join("\n"));
 }
 
@@ -125,9 +136,7 @@ class UserInfo {
         return res;
     }
 
-    async exchange() {
-        const argCode = (typeof $argument !== "undefined" && $argument?.exchange_code) || "";
-        const code = (`${argCode}` || "").trim() || DEFAULT_CODE;
+    async exchange(code = currentCode()) {
         const res = await this.call(Api.exchange, {
             exchangeCode: code,
             serviceNoStr: "api_exchange_code",
@@ -622,8 +631,12 @@ const Rsa = {
 /* ------------------------------ 展示 ------------------------------ */
 
 function emit(line) {
-    const text = `${line}`.trim();
-    if (!text) return;
+    const text = `${line ?? ""}`.trim();
+    //空串用于分隔账号段落，连续空行只留一个
+    if (!text) {
+        if (ctx.lines.length && ctx.lines[ctx.lines.length - 1] !== "") ctx.lines.push("");
+        return;
+    }
     $.log(text);
     ctx.lines.push(text);
 }
@@ -636,25 +649,33 @@ function debugLog(tag, payload) {
 /* ------------------------------ 工具 ------------------------------ */
 
 //会员状态：优先实时接口的 vipEndDate，等级名取会员信息接口，凭证快照只兜底
-function memberLine(user, info, live) {
+function memberLines(user, info, live) {
     //老凭证没存 userId，实时查询调不了，直接提示重抓
-    if (!live && user && !user.userId) return "👑 会员：信息待更新，重新抓一次凭证";
+    if (!live && user && !user.userId) return ["👑 会员：信息待更新", "💡 重新抓一次凭证即可显示到期时间"];
     const flat = flattenObj(info || {});
     const name = pickLevel(flat) || vipTypeName((live && live.vipType) || (user && user.vipType));
     const expire = toTime(live && (live.vipEndDate || live.vipEnd)) || pickExpire(flat) || toTime(user && user.vipEnd);
     const days = pickDays(flat);
-    const head = name ? `👑 会员：${name}` : "👑 会员";
+    const lines = [`👑 会员：${name || "未查到"}`];
     if (!expire) {
-        if (days === null) return name ? `${head} ｜ 到期时间未知` : "👑 会员：未查到会员信息";
-        return `${head} ｜ ${days > 0 ? `剩余 ${days} 天` : "已过期"}`;
+        if (days !== null) lines.push(days > 0 ? `⏳ 剩余：${days} 天` : "⏳ 状态：已过期");
+        return lines;
     }
     const left = Math.ceil((expire - Date.now()) / 86400000);
-    if (left > 0) return `${head} ｜ 到期 ${fmtDateTime(expire)} ｜ 剩余 ${left} 天`;
-    const over = Math.floor((Date.now() - expire) / 86400000);
-    return `${head} ｜ 到期 ${fmtDateTime(expire)} ｜ 已过期${over > 1 ? ` ${over} 天` : ""}`;
+    lines.push(`⏳ 到期：${fmtDateTime(expire)}`);
+    if (left > 0) lines.push(`📅 剩余：${left} 天`);
+    else {
+        const over = Math.floor((Date.now() - expire) / 86400000);
+        lines.push(`📅 状态：已过期${over > 0 ? ` ${over} 天` : ""}`);
+    }
+    return lines;
 }
 
-//vipType 兜个中文名，接口没下发等级名时不至于空着
+//去掉结果自带的前缀图标，避免和「兑换结果」重复
+function stripIcon(text) {
+    return `${text || ""}`.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+\s*/, "").trim();
+}
+
 function vipTypeName(v) {
     const s = `${v || ""}`.trim().toLowerCase();
     if (!s) return "";
