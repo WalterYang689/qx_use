@@ -45,7 +45,7 @@ async function main() {
         }
     }
     const failCount = $.userList.length - $.succCount;
-    $.title = `📊 共 ${$.userList.length} 个账号 ｜ ✅ 成功 ${$.succCount} 个` + (failCount ? ` ｜ ❌ 失败 ${failCount} 个` : "");
+    $.title = `📊 共 ${$.userList.length} 个账号 ｜ 💚 成功 ${$.succCount} 个` + (failCount ? ` ｜ 💔 失败 ${failCount} 个` : "");
     await sendMsg($.notifyMsg.join("\n"));
 }
 

@@ -59,7 +59,7 @@ async function run(users) {
         }
     }
     const fail = users.length - ctx.success;
-    $.title = `📊 共 ${users.length} 个账号 ｜ ✅ 成功 ${ctx.success} 个` + (fail ? ` ｜ ❌ 失败 ${fail} 个` : "");
+    $.title = `📊 共 ${users.length} 个账号 ｜ 💚 成功 ${ctx.success} 个` + (fail ? ` ｜ 💔 失败 ${fail} 个` : "");
     await sendMsg(ctx.lines.join("\n"));
 }
 

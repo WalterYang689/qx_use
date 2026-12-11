@@ -77,7 +77,7 @@ async function run(users) {
         }
         await $.wait(2000 + Math.random() * 3000);
     }
-    const summary = `🔑 口令：${code}　📊 共 ${users.length} 个账号 ｜ ✅ 成功 ${ctx.success} 个` + (fail ? ` ｜ ❌ 失败 ${fail} 个` : "");
+    const summary = `🔑 口令：${code}　📊 共 ${users.length} 个账号 ｜ 💚 成功 ${ctx.success} 个` + (fail ? ` ｜ 💔 失败 ${fail} 个` : "");
     $.msg($.name, summary, ctx.lines.join("\n"));
 }
 
