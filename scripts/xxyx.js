@@ -1,25 +1,12 @@
 /*
-晓晓优选签到 · v1.0.15
+晓晓优选签到 · v1.1.0
 作者：@WalterYang
-更新时间：2026-12-11
+更新时间：2026-12-12
 
 更新内容
-v1.0.15  2026-12-11  UID 标识改为前后截取脱敏（前4+****+后4），不再完整展示
-v1.0.14  2026-12-11  对齐凭证清洗：占位名视为空，标识落到手机号或 UID，不再写入历史「账号N」
-v1.0.13  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
-v1.0.12  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
-v1.0.11  2026-12-11  加固凭证去重：过滤无凭证脏记录、空 ID 归一，单账号兜底覆盖，更新时沿用旧编号名
-v1.0.10  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
-v1.0.9  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
-v1.0.8  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，术语统一为「凭证」，报错与标题表述同步优化
-v1.0.7  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
-v1.0.6  2026-12-11  任务严格串行执行，每次请求之间随机等待 2-5 秒
-v1.0.5  2026-12-11  任务严格串行执行，每次请求之间随机等待 5-8 秒
-v1.0.4  2026-12-11  任务逐个打日志（进度、每次成败、跳过原因），已完成的直接跳过不再请求
-v1.0.3  2026-12-11  通知规整为账户、签到、宝箱三行，任务并到签到行
-v1.0.2  2026-12-11  通知改为可提现积分、累计返现、累计单量、签到天数，去掉累计红包
-v1.0.1  2026-12-11  接管脚本；签到改用 v2 接口，新增能量宝箱开箱通知与账户积分、返现汇总
-v1.0.0  2026-12-11  接管脚本；签到改用 v2 接口，新增能量宝箱（boxObtained / isBoxDay / box）开箱结果通知
+v1.1.0  2026-12-12  通知改版：能量、签到、积分返现、宝箱、任务分行显示，多账号分段
+v1.0.2  2026-12-11  新增能量宝箱开箱结果，签到后自动做每日任务并显示进度
+v1.0.0  2026-12-11  接管：签到改用新版接口，通知展示账户积分与返现汇总
 
 使用说明：打开 App 进「我的」页面，凭证自动存 xxyx_data，随后可关闭「获取CK」
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
@@ -66,10 +53,13 @@ async function run(users) {
             await user.run();
             ctx.success++;
         } catch (e) {
-            emit(`⛔️ [${accountName(user)}] ${e?.message || e}`);
+            if (ctx.lines.length) emit("");
+            emit(`👤 [${accountName(user)}]`);
+            emit(`⛔️ 签到失败：${e?.message || e}`);
         }
     }
-    $.title = `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`;
+    const fail = users.length - ctx.success;
+    $.title = `📊 共 ${users.length} 个账号 ｜ ✅ 成功 ${ctx.success} 个` + (fail ? ` ｜ ❌ 失败 ${fail} 个` : "");
     await sendMsg(ctx.lines.join("\n"));
 }
 
@@ -162,16 +152,16 @@ class UserInfo {
         let panel = await this.getInfo();
         let today = (panel.calendars || []).find(e => Number(e.isToday) === 1) || {};
         let sign = null;
-        let signLine = "";
+        let signLines = [];
 
         if (Number(panel.todaySignIn) === 1) {
-            signLine = "签到：今天已签过";
+            signLines = ["✨ 签到：今日已签过"];
         } else {
             sign = await this.signIn();
             const base = Number(sign.baseEnergy) || 0;
             const extra = Number(sign.milestoneEnergy) || 0;
-            signLine = `签到：今日 +${sign.totalEnergy ?? base + extra} 克`
-                + (extra > 0 ? `（基础 ${base} + 里程碑 ${extra}）` : "");
+            signLines = [`🎉 签到成功：+${sign.totalEnergy ?? base + extra} 克能量`];
+            if (extra > 0) signLines.push(`🎁 里程碑加成：+${extra} 克（基础 ${base} 克）`);
             //签到完再拿一次面板，宝箱状态以后端为准
             panel = await this.getInfo();
             today = (panel.calendars || []).find(e => Number(e.isToday) === 1) || today;
@@ -187,11 +177,15 @@ class UserInfo {
         const taskDesc = taskLines.desc;
         const days = panel.continuousDays ?? sign?.continuousDays ?? 0;
         const lines = [
-            this.accountLine(userInfo, days),
-            `${signLine}${taskDesc}`,
-            boxLine
+            `⚡ 能量：${energyAfter} 克（本次 +${energyAfter - energyBefore}）`,
+            ...signLines,
+            ...this.accountLines(userInfo, days),
+            boxLine,
+            taskDesc ? `📋 任务：${taskDesc}` : ""
         ].filter(Boolean);
-        emit(`[${accountName(tagUser)}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${lines.join("\n")}`);
+        if (ctx.lines.length) emit("");
+        emit(`👤 [${accountName(tagUser)}]`);
+        for (const line of lines) emit(line);
         if (!this.ckStatus) throw new Error("凭证已失效，重新抓一次");
     }
 
@@ -248,37 +242,37 @@ class UserInfo {
         }
 
         const desc = lines.length
-            ? ` ｜ 任务 ${lines.join("、")}`
-            : (autoTotal > 0 && autoDone === autoTotal ? " ｜ 任务 已全部完成" : "");
+            ? lines.join("、")
+            : (autoTotal > 0 && autoDone === autoTotal ? "已全部完成" : "");
         return { desc };
     }
 
     //账户概览（/my 与签到面板里的字段）
-    accountLine(userInfo, days) {
-        const parts = [];
+    accountLines(userInfo, days) {
+        const lines = [];
         const score = userInfo?.availableScore;
         const cash = userInfo?.totalCashBackAmount;
         const orders = userInfo?.orderNum;
-        if (score !== undefined && score !== null && score !== "") parts.push(`可提现积分 ${score}`);
-        if (Number(cash) > 0) parts.push(`累计返现 ${cash} 元`);
-        if (Number(orders) > 0) parts.push(`累计订单 ${orders} 单`);
-        if (Number(days) > 0) parts.push(`签到天数 ${days} 天`);
-        return parts.length ? `账户：${parts.join(" ｜ ")}` : "";
+        if (score !== undefined && score !== null && score !== "") lines.push(`💰 可提现积分：${score}`);
+        if (Number(cash) > 0) lines.push(`💵 累计返现：${cash} 元`);
+        if (Number(orders) > 0) lines.push(`📦 累计订单：${orders} 单`);
+        if (Number(days) > 0) lines.push(`🔥 签到天数：${days} 天`);
+        return lines;
     }
 
     //能量宝箱：满签第 7 天，开箱结果由签到接口的 box 字段返回
     dealBox(sign, panel, today) {
         const box = sign?.box;
         if (box && (typeof box !== "object" || Object.keys(box).length)) {
-            return `宝箱：开启成功，${this.parseBox(box)}`;
+            return `🎁 宝箱：开启成功，${this.parseBox(box)}`;
         }
-        if (Number(panel.boxObtained) === 1) return "宝箱：今天已开过";
+        if (Number(panel.boxObtained) === 1) return "🎁 宝箱：今天已开过";
         if (Number(today.isBoxDay) === 1) {
             const why = Number(panel.hasBrokenStreak) === 1 ? "本轮连签中断，没满 7 天" : "签到接口没返回开箱结果，去 App「签到」页点一下宝箱";
-            return `宝箱：今天是宝箱日，没开出奖励（${why}）`;
+            return `🎁 宝箱：今天是宝箱日，没开出奖励（${why}）`;
         }
         const day = Number(panel.currentDayIndex) || 0;
-        return `宝箱：本轮第 ${day % 7 || 7}/7 天，第 7 天满签后开`;
+        return `🎁 宝箱：本轮第 ${day % 7 || 7}/7 天，满签第 7 天开`;
     }
 
     //把 box 里的奖励翻成一句话

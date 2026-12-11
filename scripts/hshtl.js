@@ -1,22 +1,12 @@
 /*
-灰太狼霸王餐 · v1.1.11
+灰太狼霸王餐 · v1.2.0
 作者：@WalterYang
-更新时间：2026-12-11
+更新时间：2026-12-12
 
 更新内容
-v1.1.11  2026-12-11  UID 标识改为前后截取脱敏（前4+****+后4），不再完整展示
-v1.1.10  2026-12-11  对齐凭证清洗：占位名视为空，标识落到手机号或 UID，不再写入历史「账号N」
-v1.1.9  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
-v1.1.8  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
-v1.1.7  2026-12-11  加固凭证去重：过滤无凭证脏记录、空 ID 归一，单账号兜底覆盖；去掉 token 前 8 位伪 ID
-v1.1.6  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
-v1.1.5  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
-v1.1.4  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，术语统一为「凭证」，报错与标题表述同步优化
-v1.1.3  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
-v1.1.2  2026-12-11  输出格式对齐仓库其他脚本：账号名只占首行，各维度独立一行，状态行带 ✅/✨
-v1.1.1  2026-12-11  账号信息一账号一段，账号名只在首行
-v1.1.0  2026-12-11  签到后输出 VIP 剩余天数与到期时间、余额、可提现、累计提现、累计收益
-v1.0.0  2026-12-10  按 HAR 逆向接口，每日签到 + 会员/余额通知
+v1.2.0  2026-12-12  通知改版：签到、连续签到、会员到期、余额、可提现、累计提现、累计收益分行显示，多账号分段
+v1.1.0  2026-12-11  支持多账号：按手机号/昵称/UID 识别并脱敏，凭证自动去重合并，提示统一称「凭证」
+v1.0.0  2026-12-10  上线：每日签到 + 会员到期、余额与收益通知
 
 使用说明：打开 App 进「我的」页面，凭证自动存 hshtl_data，随后可关闭「获取CK」
 */
@@ -54,14 +44,17 @@ const ctx = {
 async function run(users) {
     for (const user of users) {
         try {
-            const signLine = await user.sign();
-            await user.account(signLine);
+            const signLines = await user.sign();
+            await user.account(signLines);
             ctx.success++;
         } catch (e) {
-            emit(`⛔️ [${accountName(user)}] ${e?.message || e}`);
+            if (ctx.lines.length) emit("");
+            emit(`👤 [${accountName(user)}]`);
+            emit(`⛔️ 签到失败：${e?.message || e}`);
         }
     }
-    $.title = `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`;
+    const fail = users.length - ctx.success;
+    $.title = `📊 共 ${users.length} 个账号 ｜ ✅ 成功 ${ctx.success} 个` + (fail ? ` ｜ ❌ 失败 ${fail} 个` : "");
     await sendMsg(ctx.lines.join("\n"));
 }
 
@@ -115,16 +108,16 @@ class UserInfo {
 
     async sign() {
         const st = await this.signLog();
-        if (String(st?.today) === "1") return `✨ 今日已签到，连续 ${st?.signnum ?? 0} 天`;
+        if (String(st?.today) === "1") return signedLines(st?.signnum);
 
         const res = await this.userSign();
-        if (res?.code === 200) return `✅ 签到成功，连续 ${res?.data?.mum ?? st?.signnum ?? 0} 天`;
-        if (`${res?.msg}`.includes("已签到")) return `✨ 今日已签到，连续 ${st?.signnum ?? 0} 天`;
+        if (res?.code === 200) return [`🎉 签到成功`].concat(daysLines(res?.data?.mum ?? st?.signnum));
+        if (`${res?.msg}`.includes("已签到")) return signedLines(st?.signnum);
         throw new Error(res?.msg || "签到没成功，稍后再试");
     }
 
     //签到结果 + 会员 + 余额，一个账号一段
-    async account(signLine) {
+    async account(signLines) {
         const [info, total] = await Promise.all([
             this.call({ path: Api.userIndex }),
             this.call({ path: Api.userTotal, method: "POST", body: {} })
@@ -141,18 +134,20 @@ class UserInfo {
         //服务端没给累计提现时，按「累计收益 - 余额」兜底（余额即未提现部分）
         const totalWithdraw = !isNaN(withdraw) ? withdraw : (!isNaN(profit) && !isNaN(balance) ? Math.max(profit - balance, 0) : NaN);
 
-        emit(`[${accountName(this)}] ${signLine}`);
-        const vip = vipText(d);
-        if (vip) emit(vip);
-        emit(`余额 ${money(balance)} ｜ 可提现 ${money(cash)} ｜ 累计提现 ${money(totalWithdraw)}`);
+        if (ctx.lines.length) emit("");
+        emit(`👤 [${accountName(this)}]`);
+        for (const line of [].concat(signLines || [])) emit(line);
+        for (const line of vipLines(d)) emit(line);
+        emit(`🪙 余额：${money(balance)}`);
+        emit(`💸 可提现：${money(cash)}`);
+        emit(`🏦 累计提现：${money(totalWithdraw)}`);
+        emit(`📈 累计收益：${money(profit)}`);
 
-        const extra = [];
         const reduce = num(pick([t.total_reduce, d.total_reduce]));
         const commission = num(pick([t.total_commission, d.total_commission]));
-        if (!isNaN(reduce)) extra.push(`返现 ${money(reduce)}`);
-        if (!isNaN(commission)) extra.push(`佣金 ${money(commission)}`);
-        if (Number(t.red_num) > 0) extra.push(`红包 ${t.red_num} 个`);
-        emit(`累计收益 ${money(profit)}${extra.length ? `（${extra.join(" ｜ ")}）` : ""}`);
+        if (!isNaN(reduce)) emit(`🎁 返现：${money(reduce)}`);
+        if (!isNaN(commission)) emit(`💼 佣金：${money(commission)}`);
+        if (Number(t.red_num) > 0) emit(`🧧 红包：${t.red_num} 个`);
     }
 }
 
@@ -192,16 +187,34 @@ async function sendMsg(body) {
     $.isNode() ? await notify.sendNotify($.name, body) : $.msg($.name, $.title || "", body);
 }
 
+function signedLines(days) {
+    return ["✨ 签到：今日已签到"].concat(daysLines(days));
+}
+
+function daysLines(days) {
+    const n = Number(days) || 0;
+    return n > 0 ? [`🔥 连续签到：${n} 天`] : [];
+}
+
 //会员到期：优先服务端给的 expire_date，否则按 expire_time 换算，同时给剩余天数
-function vipText(d) {
+function vipLines(d) {
     const ts = Number(d?.expire_time) > 0 ? Number(d.expire_time) * 1000 : 0;
     const rawDate = `${d?.expire_date || ""}`.trim().replace(/(\d{2}:\d{2}):\d{2}$/, "$1");
-    const date = rawDate || (ts ? $.time("yyyy-MM-dd HH:mm", ts) : "");
-    if (!date) return "";
-    if (!ts) return `VIP ${date} 到期`;
+    const date = rawDate || (ts ? fmtDateTime(ts) : "");
+    if (!date) return [];
+    const lines = ["👑 会员：VIP", `⏳ 到期时间：${date}`];
+    if (!ts) return lines;
     const left = Math.round((ts - Date.now()) / 86400000);
-    if (left < 0) return `VIP 已过期 ｜ ${date}`;
-    return left > 0 ? `VIP 剩 ${left} 天 ｜ ${date} 到期` : `VIP 剩不到 1 天 ｜ ${date} 到期`;
+    if (left < 0) lines.push("📅 当前状态：已过期");
+    else if (left > 0) lines.push(`📅 当前状态：剩余 ${left} 天`);
+    else lines.push("📅 当前状态：今天到期");
+    return lines;
+}
+
+function fmtDateTime(ms) {
+    const d = new Date(ms);
+    const pad = n => `${n}`.padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function debugLog(tag, payload) {

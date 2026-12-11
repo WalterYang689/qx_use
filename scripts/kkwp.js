@@ -1,14 +1,13 @@
 /*
-夸克网盘签到 · v1.3.4
+夸克网盘签到 · v1.4.0
 作者：@WalterYang
-更新时间：2026-12-11
+更新时间：2026-12-12
 
 更新内容
-v1.3.4  2026-12-11  通知账号标识改用 kps 尾段 4 位，无 kps 时兜底账号N
-v1.3.3  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，术语统一为「凭证」，报错与标题表述同步优化
-v1.3.2  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
-v1.3.0  2026-12-10  通知带本次奖励、签到累计容量、网盘容量（总/已用/剩余）；同账号参数轮换不再重复建号；兼容 drive-m 与 drive-member 域名
-更早版本  接管前记录，未保留
+v1.4.0  2026-12-12  通知改版：签到结果、本次奖励、签到累计、网盘容量分行显示，多账号分段
+v1.3.0  2026-12-10  通知补充签到累计与网盘容量；同一账号换参数不再重复建号
+v1.2.0  2026-12-10  支持多账号，账号按 kps 尾号识别与脱敏
+v1.0.0  2026-12-10  接管：夸克网盘每日签到与奖励通知
 
 使用说明：打开 App 进「签到」页，凭证自动存 kkwp_data，随后可关闭「获取CK」
 参考：@許諾 https://github.com/Crack22/loon-plugins/tree/main/loon-quark
@@ -51,10 +50,13 @@ async function run(users) {
             await user.sign();
             ctx.success++;
         } catch (e) {
-            emit(`⛔️ [${accountName(user)}] ${e?.message || e}`);
+            if (ctx.lines.length) emit("");
+            emit(`👤 [${accountName(user)}]`);
+            emit(`⛔️ 签到失败：${e?.message || e}`);
         }
     }
-    $.title = `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`;
+    const fail = users.length - ctx.success;
+    $.title = `📊 共 ${users.length} 个账号 ｜ ✅ 成功 ${ctx.success} 个` + (fail ? ` ｜ ❌ 失败 ${fail} 个` : "");
     await sendMsg(ctx.lines.join("\n"));
 }
 
@@ -128,12 +130,15 @@ class UserInfo {
     async sign() {
         const d = await this.info();
         const cap = d.cap_sign;
-        const dayText = `连续第${cap?.sign_progress ?? 0}天，累计${d?.cap_growth?.cur_total_sign_day ?? 0}天`;
+        const dayLines = [
+            `🔥 连续签到：第 ${cap?.sign_progress ?? 0} 天`,
+            `🗓 累计签到：${d?.cap_growth?.cur_total_sign_day ?? 0} 天`
+        ];
         const apiGain = signTotal(d);
 
         if (cap?.sign_daily) {
             const sp = await this.capacity().catch(() => null);
-            this.report(`今天已经签过啦（${dayText}）`, sp, apiGain || this.gain, !!apiGain);
+            this.report(["✨ 签到：今日已签过"].concat(dayLines), sp, apiGain || this.gain, !!apiGain);
             return;
         }
 
@@ -141,22 +146,22 @@ class UserInfo {
         if (res?.code === 0) {
             const reward = Number(res?.data?.sign_daily_reward) || 0;
             const after = await this.info().catch(() => null);
-            const afterText = after
-                ? `连续第${after?.cap_sign?.sign_progress ?? 0}天，累计${after?.cap_growth?.cur_total_sign_day ?? 0}天`
-                : dayText;
+            const afterLines = after
+                ? [`🔥 连续签到：第 ${after?.cap_sign?.sign_progress ?? 0} 天`, `🗓 累计签到：${after?.cap_growth?.cur_total_sign_day ?? 0} 天`]
+                : dayLines;
             //服务端没给累计值时，用本机记录累加，先记后报
             this.gain += reward;
             this.saveGain();
             const sp = await this.capacity().catch(() => null);
             const apiGain2 = signTotal(after);
-            this.report(`签到成功，本次 +${size(reward)}（${afterText}）`, sp, apiGain2 || this.gain, !!apiGain2);
+            this.report(["🎉 签到成功", `🎁 本次奖励：+${size(reward)}`].concat(afterLines), sp, apiGain2 || this.gain, !!apiGain2);
             return;
         }
 
         const msg = `${res?.message || res?.msg || ""}`;
         if (res?.code === 44210 || msg.includes("已签到")) {
             const sp = await this.capacity().catch(() => null);
-            this.report(`今天已经签过啦（${dayText}）`, sp, apiGain || this.gain, !!apiGain);
+            this.report(["✨ 签到：今日已签过"].concat(dayLines), sp, apiGain || this.gain, !!apiGain);
             return;
         }
         throw new Error(`签到没成功（${res?.code ?? "-"} ${res?.message || res?.msg || "没有返回内容"}），打开一次 App 重新抓凭证`);
@@ -173,17 +178,18 @@ class UserInfo {
         }
     }
 
-    //统一输出：结果 / 签到累计 / 网盘容量
-    report(text, sp, gain, fromAPI) {
-        emit(`[${accountName(this)}] ${text}`);
-        if (gain) emit(`签到累计 +${size(gain)}${fromAPI ? "" : "（本机记录）"}`);
+    //统一输出：账号 / 签到结果 / 签到累计 / 网盘容量，一个字段一行
+    report(lines, sp, gain, fromAPI) {
+        if (ctx.lines.length) emit("");
+        emit(`👤 [${accountName(this)}]`);
+        for (const line of [].concat(lines || [])) emit(line);
+        if (gain) emit(`📦 签到累计：+${size(gain)}${fromAPI ? "" : "（本机记录）"}`);
         if (sp) {
-            const parts = [`总容量 ${size(sp.total)}`];
-            if (sp.used) parts.push(`已用 ${size(sp.used)}`);
-            if (sp.free) parts.push(`剩余 ${size(sp.free)}`);
-            emit(`网盘容量 ${parts.join(" ｜ ")}`);
+            emit(`💾 总容量：${size(sp.total)}`);
+            if (sp.used) emit(`🗂 已用：${size(sp.used)}`);
+            if (sp.free) emit(`🆓 剩余：${size(sp.free)}`);
         } else {
-            emit(`网盘容量未读取，不影响签到`);
+            emit(`📦 网盘容量：这次没读到，不影响签到`);
         }
     }
 }
