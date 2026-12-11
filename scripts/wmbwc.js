@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.6
+歪麦霸王餐 · v1.3.7
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.7  2026-12-11  消息类接口不带账号时空库静默跳过，不再抛错弹通知；资产叫法对齐页面（可提现麦粒/金币）
 v1.3.6  2026-12-11  签到通知补齐资产项：可提现/总余额/邀请/结算/当月返现/提现次数；金币接口对齐实证 gold/summary，展示可兑金币与起兑门槛
 v1.3.5  2026-12-11  按新抓包修正凭证提取：手机号/UID 取自请求体，老失效接口响应不再解析；清空历史占位名，标识落到手机号或 UID
 v1.3.4  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
@@ -127,8 +128,8 @@ class UserInfo {
         const d = earn?.data || {};
 
         emit(`[${accountName(this)}] ${signLine}`);
-        emit(`可兑金币 ${money(d.availableGold)} ｜ 起兑 ${money(d.minimumExchangeNum)}`);
-        emit(`可提现 ${money(balance?.accountBalance)} ｜ 总余额 ${money(balance?.totalBalance)} ｜ 邀请 ${money(balance?.invitationBalance)} ｜ 结算 ${money(balance?.settlementBalance)} ｜ 当月返现 ${money(balance?.monthRebate)} ｜ 已提现 ${balance?.withdrawCount ?? 0} 次`);
+        emit(`金币 ${money(d.availableGold)} ｜ 起兑 ${money(d.minimumExchangeNum)}`);
+        emit(`可提现麦粒 ${money(balance?.accountBalance)} ｜ 总余额 ${money(balance?.totalBalance)} ｜ 邀请 ${money(balance?.invitationBalance)} ｜ 结算 ${money(balance?.settlementBalance)} ｜ 当月返现 ${money(balance?.monthRebate)} ｜ 已提现 ${balance?.withdrawCount ?? 0} 次`);
     }
 
     //余额走明文接口
@@ -473,7 +474,8 @@ async function saveCredential() {
 
     const params = parseJson(Aes.decrypt(bodyObject($request?.body).json || "", App.h5Key)) || {};
     const uid = String(params.userId || "");
-    if (!uid && !ctx.saved.length) throw new Error("凭证里没读到账号，进「我的」页面再刷一次");
+    //消息类接口请求体不带账号：空库先静默，等带账号的接口建号；已有凭证时仅补手机号
+    if (!uid && !ctx.saved.length) return;
 
     const byId = ctx.saved.find(e => String(e.userId || "") === uid);
     const byToken = ctx.saved.find(e => e.token === header["token"]);
