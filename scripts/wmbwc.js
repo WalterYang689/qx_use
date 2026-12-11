@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.4.3
+歪麦霸王餐 · v1.4.4
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.4.4  2026-12-11  诊断范围放宽到该域名下所有非静态请求，避免真实接口不在白名单时完全静默
 v1.4.3  2026-12-11  保存前重读存储防并发覆盖，同一账号半小时内只提示一次
 v1.4.2  2026-12-11  去掉单账号兜底，按 uid/token/手机号认领记录，修复不同来源互相覆盖导致的重复通知
 v1.4.1  2026-12-11  抓凭证降噪：静态资源与埋点不再发诊断，支持 Cookie 取 token，同手机号共用一条记录
@@ -483,7 +484,7 @@ const TokenKeys = ["token", "authorization", "x-token", "access-token", "accesst
 
 //静态资源与埋点请求没有凭证价值，也不再发诊断，避免通知刷屏
 const StaticPath = /\.(js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|map|mp4|json)(\?|$)/i;
-const ApiHost = /^https?:\/\/(wmapp-api(-v2)?|wmh5)\.waimaimingtang\.com(:\d+)?\//i;
+const ApiHost = /^https?:\/\/[^\/]*waimaimingtang\.com(:\d+)?\//i;
 
 function cleanToken(v) {
     return `${v || ""}`.replace(/^Bearer\s+/i, "").trim();
