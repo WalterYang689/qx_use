@@ -5,12 +5,13 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hshtl_1597723177.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-12
-#!version= 1.2.1
+#!version= 1.2.2
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 #
 # 更新说明
+# 1.2.2  2026-12-12  通知图标统一走调色板，凭证提示逐行展示
 # 1.2.1  2026-12-12  支持多账号，通知按账号分段展示签到与会员、收益
 # 1.0.0  2026-12-10  上线：每日签到
 

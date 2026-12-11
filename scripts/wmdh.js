@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.4.1
+歪麦霸王餐兑换 · v1.4.2
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.4.2  2026-12-12  通知图标统一走调色板，兑换结果去掉重复前缀
 v1.4.1  2026-12-12  通知顶部显示本次兑换口令，兑换结果以服务端提示为准
 v1.0.0  2026-12-11  上线：周三口令兑换会员
 
@@ -75,7 +76,7 @@ async function run(users) {
         }
         await $.wait(2000 + Math.random() * 3000);
     }
-    const summary = `${icon("key")} 口令：${code}　📊 共 ${users.length} 个账号 ｜ ${icon("success")} 成功 ${ctx.success} 个` + (fail ? ` ｜ ${icon("fail")} 失败 ${fail} 个` : "");
+    const summary = `${icon("key")} 口令：${code}　${icon("summary")} 共 ${users.length} 个账号 ｜ ${icon("success")} 成功 ${ctx.success} 个` + (fail ? ` ｜ ${icon("fail")} 失败 ${fail} 个` : "");
     $.msg($.name, summary, ctx.lines.join("\n"));
 }
 
@@ -285,17 +286,28 @@ const ICON = {
     done: "🎉",
     sad: "😵",
     sign: "✨",
+    streak: "🔥",
+    calendar: "🗓",
     gift: "🎁",
+    box: "🎁",
     coin: "🪙",
+    cash: "💰",
     money: "💵",
+    payout: "💸",
     wallet: "🏦",
     profit: "📈",
-    task: "📋",
-    box: "🎁",
+    commission: "💼",
+    redpack: "🧧",
     energy: "⚡",
+    task: "📋",
+    package: "📦",
+    disk: "💾",
+    folder: "🗂",
+    free: "🆓",
     vip: "👑",
     expire: "⏳",
     status: "📅",
+    tip: "💡",
     key: "🔑",
     result: "🎯"
 };
@@ -346,10 +358,10 @@ function exchangeResult(res) {
     const data = normalizeData(pickData(biz));
     const reward = hasReward(data);
     const ok = !code || code === "200" || code === "0";
-    if (!ok) return { ok: false, text: `ℹ️ ${msg || `兑换失败（${code}）`}` };
+    if (!ok) return { ok: false, text: `${icon("info")} ${msg || `兑换失败（${code}）`}` };
     //服务端说成功但没给任何兑换内容，多数是活动没开或口令不对，不能报成功
-    if (!reward) return { ok: false, text: `ℹ️ ${msg && !isOkMsg(msg) ? msg : "未返回兑换内容"}` };
-    if (msg && !isOkMsg(msg)) return { ok: false, text: `ℹ️ ${msg}` };
+    if (!reward) return { ok: false, text: `${icon("info")} ${msg && !isOkMsg(msg) ? msg : "未返回兑换内容"}` };
+    if (msg && !isOkMsg(msg)) return { ok: false, text: `${icon("info")} ${msg}` };
     return { ok: true, text: exchangeRewardLine(data) };
 }
 
@@ -393,21 +405,21 @@ function exchangeRewardLine(data) {
     const type = `${data.exchangeType ?? data.type ?? ""}`;
     switch (type) {
         case "1":
-            return `✅ 兑换成功 ｜ 歪麦会员 ${data.vipDay ?? 0} 天`;
+            return `${icon("success")} 兑换成功 ｜ 歪麦会员 ${data.vipDay ?? 0} 天`;
         case "2":
-            return `✅ 兑换成功 ｜ 饭票 ${data.ticketNumber ?? 0} 张`;
+            return `${icon("success")} 兑换成功 ｜ 饭票 ${data.ticketNumber ?? 0} 张`;
         case "3":
-            return `✅ 兑换成功 ｜ 【${data.shopName || ""}店】霸王餐一份，金额 ${data.returnMoney ?? 0} 元${data.expiredDate ? `，${data.expiredDate} 后过期` : ""}`;
+            return `${icon("success")} 兑换成功 ｜ 【${data.shopName || ""}店】霸王餐一份，金额 ${data.returnMoney ?? 0} 元${data.expiredDate ? `，${data.expiredDate} 后过期` : ""}`;
         case "4":
-            return `✅ 兑换成功 ｜ ${data.redPackageMoney ?? 0} 元多返券 ×${data.redPackageNumber ?? 1}`;
+            return `${icon("success")} 兑换成功 ｜ ${data.redPackageMoney ?? 0} 元多返券 ×${data.redPackageNumber ?? 1}`;
     }
     const parts = [];
     if (data.vipDay) parts.push(`会员 ${data.vipDay} 天`);
     if (data.ticketNumber) parts.push(`饭票 ${data.ticketNumber} 张`);
     if (data.returnMoney) parts.push(`霸王餐 ${data.returnMoney} 元`);
     if (data.redPackageMoney) parts.push(`多返券 ${data.redPackageMoney} 元`);
-    if (parts.length) return `✅ 兑换成功 ｜ ${parts.join("，")}`;
-    return `✅ 兑换成功 ｜ 服务端没返回权益类型`;
+    if (parts.length) return `${icon("success")} 兑换成功 ｜ ${parts.join("，")}`;
+    return `${icon("success")} 兑换成功 ｜ 服务端没返回权益类型`;
 }
 
 //JSON 字符串、双层 JSON 字符串都转成对象
@@ -682,29 +694,29 @@ function debugLog(tag, payload) {
 //会员状态：优先实时接口的 vipEndDate，等级名取会员信息接口，凭证快照只兜底
 function memberLines(user, info, live) {
     //老凭证没存 userId，实时查询调不了，直接提示重抓
-    if (!live && user && !user.userId) return ["👑 会员：信息待更新", "💡 重新抓一次凭证即可显示到期时间"];
+    if (!live && user && !user.userId) return [`${icon("vip")} 会员：信息待更新`, `${icon("tip")} 重新抓一次凭证即可显示到期时间`];
     const flat = flattenObj(info || {});
     const name = pickLevel(flat) || vipTypeName((live && live.vipType) || (user && user.vipType));
     const expire = toTime(live && (live.vipEndDate || live.vipEnd)) || pickExpire(flat) || toTime(user && user.vipEnd);
     const days = pickDays(flat);
-    const lines = [`👑 会员：${name || "未查到"}`];
+    const lines = [`${icon("vip")} 会员：${name || "未查到"}`];
     if (!expire) {
-        if (days !== null) lines.push(days > 0 ? `⏳ 当前状态：剩余 ${days} 天` : "⏳ 当前状态：已过期");
+        if (days !== null) lines.push(days > 0 ? `${icon("expire")} 当前状态：剩余 ${days} 天` : `${icon("expire")} 当前状态：已过期`);
         return lines;
     }
     const left = Math.ceil((expire - Date.now()) / 86400000);
-    lines.push(`⏳ 到期时间：${fmtDateTime(expire)}`);
-    if (left > 0) lines.push(`📅 当前状态：剩余 ${left} 天`);
+    lines.push(`${icon("expire")} 到期时间：${fmtDateTime(expire)}`);
+    if (left > 0) lines.push(`${icon("status")} 当前状态：剩余 ${left} 天`);
     else {
         const over = Math.floor((Date.now() - expire) / 86400000);
-        lines.push(`📅 当前状态：已过期${over > 0 ? ` ${over} 天` : ""}`);
+        lines.push(`${icon("status")} 当前状态：已过期${over > 0 ? ` ${over} 天` : ""}`);
     }
     return lines;
 }
 
 //去掉结果自带的前缀图标，避免和「兑换结果」重复
 function stripIcon(text) {
-    return `${text || ""}`.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+\s*/, "").trim();
+    return `${text || ""}`.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+\s*/, "").replace(/^兑换成功\s*[｜|]\s*/, "").trim();
 }
 
 function vipTypeName(v) {
@@ -857,12 +869,12 @@ function uuid() {
     if (typeof $request !== "undefined" || typeof $response !== "undefined") return; //兑换脚本不抓凭证
     const users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
     if (!users.length) {
-        $.msg($.name, "⛔️ 没有凭证", "打开 App 进「我的」页面抓一次凭证");
+        $.msg($.name, `${icon("error")} 没有凭证`, `${icon("tip")} 打开 App 进「我的」页面抓一次凭证`);
         return;
     }
     await run(users);
 })().catch(e => {
-    $.msg($.name, "⛔️ 运行出错", `${e?.message || e}`);
+    $.msg($.name, `${icon("error")} 运行出错`, `${e?.message || e}`);
 }).finally(() => $.done());
 function Env(name, opts) {
   class Http {

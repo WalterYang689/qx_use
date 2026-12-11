@@ -1,9 +1,10 @@
 /*
-灰太狼霸王餐 · v1.2.1
+灰太狼霸王餐 · v1.2.2
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.2.2  2026-12-12  通知图标统一走调色板，凭证提示逐行展示
 v1.2.1  2026-12-12  支持多账号，通知按账号分段展示签到、会员到期、余额与累计收益
 v1.0.0  2026-12-10  上线：每日签到 + 会员、余额与收益通知
 
@@ -137,16 +138,16 @@ class UserInfo {
         emit(`${icon("account")} [${accountName(this)}]`);
         for (const line of [].concat(signLines || [])) emit(line);
         for (const line of vipLines(d)) emit(line);
-        emit(`🪙 余额：${money(balance)}`);
-        emit(`💸 可提现：${money(cash)}`);
-        emit(`🏦 累计提现：${money(totalWithdraw)}`);
-        emit(`📈 累计收益：${money(profit)}`);
+        emit(`${icon("coin")} 余额：${money(balance)}`);
+        emit(`${icon("payout")} 可提现：${money(cash)}`);
+        emit(`${icon("wallet")} 累计提现：${money(totalWithdraw)}`);
+        emit(`${icon("profit")} 累计收益：${money(profit)}`);
 
         const reduce = num(pick([t.total_reduce, d.total_reduce]));
         const commission = num(pick([t.total_commission, d.total_commission]));
-        if (!isNaN(reduce)) emit(`🎁 返现：${money(reduce)}`);
-        if (!isNaN(commission)) emit(`💼 佣金：${money(commission)}`);
-        if (Number(t.red_num) > 0) emit(`🧧 红包：${t.red_num} 个`);
+        if (!isNaN(reduce)) emit(`${icon("gift")} 返现：${money(reduce)}`);
+        if (!isNaN(commission)) emit(`${icon("commission")} 佣金：${money(commission)}`);
+        if (Number(t.red_num) > 0) emit(`${icon("redpack")} 红包：${t.red_num} 个`);
     }
 }
 
@@ -187,12 +188,12 @@ async function sendMsg(body) {
 }
 
 function signedLines(days) {
-    return ["✨ 签到：今日已签到"].concat(daysLines(days));
+    return [`${icon("sign")} 签到：今日已签到`].concat(daysLines(days));
 }
 
 function daysLines(days) {
     const n = Number(days) || 0;
-    return n > 0 ? [`🔥 连续签到：${n} 天`] : [];
+    return n > 0 ? [`${icon("streak")} 连续签到：${n} 天`] : [];
 }
 
 //会员到期：优先服务端给的 expire_date，否则按 expire_time 换算，同时给剩余天数
@@ -201,12 +202,12 @@ function vipLines(d) {
     const rawDate = `${d?.expire_date || ""}`.trim().replace(/(\d{2}:\d{2}):\d{2}$/, "$1");
     const date = rawDate || (ts ? fmtDateTime(ts) : "");
     if (!date) return [];
-    const lines = ["👑 会员：VIP", `⏳ 到期时间：${date}`];
+    const lines = [`${icon("vip")} 会员：VIP`, `${icon("expire")} 到期时间：${date}`];
     if (!ts) return lines;
     const left = Math.round((ts - Date.now()) / 86400000);
-    if (left < 0) lines.push("📅 当前状态：已过期");
-    else if (left > 0) lines.push(`📅 当前状态：剩余 ${left} 天`);
-    else lines.push("📅 当前状态：今天到期");
+    if (left < 0) lines.push(`${icon("status")} 当前状态：已过期`);
+    else if (left > 0) lines.push(`${icon("status")} 当前状态：剩余 ${left} 天`);
+    else lines.push(`${icon("status")} 当前状态：今天到期`);
     return lines;
 }
 
@@ -235,17 +236,28 @@ const ICON = {
     done: "🎉",
     sad: "😵",
     sign: "✨",
+    streak: "🔥",
+    calendar: "🗓",
     gift: "🎁",
+    box: "🎁",
     coin: "🪙",
+    cash: "💰",
     money: "💵",
+    payout: "💸",
     wallet: "🏦",
     profit: "📈",
-    task: "📋",
-    box: "🎁",
+    commission: "💼",
+    redpack: "🧧",
     energy: "⚡",
+    task: "📋",
+    package: "📦",
+    disk: "💾",
+    folder: "🗂",
+    free: "🆓",
     vip: "👑",
     expire: "⏳",
     status: "📅",
+    tip: "💡",
     key: "🔑",
     result: "🎯"
 };
@@ -292,11 +304,11 @@ async function saveCredential() {
     $.setjson(ctx.saved, CkName);
 
     const tip = [
-        `账号 ${accountName(next)}`,
-        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
-        "可关闭「获取CK」"
-    ].filter(Boolean).join(" ｜ ");
-    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+        `${icon("account")} 账号：${accountName(next)}`,
+        ctx.saved.length > 1 ? `${icon("summary")} 共 ${ctx.saved.length} 个账号` : "",
+        `${icon("info")} 抓完可关「获取CK」`
+    ].filter(Boolean).join("\n");
+    $.msg($.name, isUpdate ? `${icon("success")} 凭证已更新` : `${icon("success")} 凭证已保存`, tip);
 }
 
 /* ------------------------------ 工具 ------------------------------ */
@@ -441,7 +453,7 @@ function yearMonth() {
     ctx.users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
     await run(ctx.users);
 })().catch(e => {
-    $.logErr(e), $.msg($.name, "⛔️ 这次没跑通", e?.message || e);
+    $.logErr(e), $.msg($.name, `${icon("error")} 这次没跑通`, e?.message || e);
 }).finally(async () => {
     $.done({ ok: 1 });
 });

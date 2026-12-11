@@ -1,9 +1,10 @@
 /*
-夸克网盘签到 · v1.4.1
+夸克网盘签到 · v1.4.2
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.4.2  2026-12-12  通知图标统一走调色板，凭证提示逐行展示
 v1.4.1  2026-12-12  支持多账号，通知展示签到奖励、签到累计与网盘容量
 v1.0.0  2026-12-10  上线：夸克网盘每日签到
 
@@ -129,14 +130,14 @@ class UserInfo {
         const d = await this.info();
         const cap = d.cap_sign;
         const dayLines = [
-            `🔥 连续签到：第 ${cap?.sign_progress ?? 0} 天`,
-            `🗓 累计签到：${d?.cap_growth?.cur_total_sign_day ?? 0} 天`
+            `${icon("streak")} 连续签到：第 ${cap?.sign_progress ?? 0} 天`,
+            `${icon("calendar")} 累计签到：${d?.cap_growth?.cur_total_sign_day ?? 0} 天`
         ];
         const apiGain = signTotal(d);
 
         if (cap?.sign_daily) {
             const sp = await this.capacity().catch(() => null);
-            this.report(["✨ 签到：今日已签过"].concat(dayLines), sp, apiGain || this.gain, !!apiGain);
+            this.report([`${icon("sign")} 签到：今日已签过`].concat(dayLines), sp, apiGain || this.gain, !!apiGain);
             return;
         }
 
@@ -145,21 +146,21 @@ class UserInfo {
             const reward = Number(res?.data?.sign_daily_reward) || 0;
             const after = await this.info().catch(() => null);
             const afterLines = after
-                ? [`🔥 连续签到：第 ${after?.cap_sign?.sign_progress ?? 0} 天`, `🗓 累计签到：${after?.cap_growth?.cur_total_sign_day ?? 0} 天`]
+                ? [`${icon("streak")} 连续签到：第 ${after?.cap_sign?.sign_progress ?? 0} 天`, `${icon("calendar")} 累计签到：${after?.cap_growth?.cur_total_sign_day ?? 0} 天`]
                 : dayLines;
             //服务端没给累计值时，用本机记录累加，先记后报
             this.gain += reward;
             this.saveGain();
             const sp = await this.capacity().catch(() => null);
             const apiGain2 = signTotal(after);
-            this.report(["🎉 签到成功", `🎁 本次奖励：+${size(reward)}`].concat(afterLines), sp, apiGain2 || this.gain, !!apiGain2);
+            this.report([`${icon("done")} 签到成功`, `${icon("gift")} 本次奖励：+${size(reward)}`].concat(afterLines), sp, apiGain2 || this.gain, !!apiGain2);
             return;
         }
 
         const msg = `${res?.message || res?.msg || ""}`;
         if (res?.code === 44210 || msg.includes("已签到")) {
             const sp = await this.capacity().catch(() => null);
-            this.report(["✨ 签到：今日已签过"].concat(dayLines), sp, apiGain || this.gain, !!apiGain);
+            this.report([`${icon("sign")} 签到：今日已签过`].concat(dayLines), sp, apiGain || this.gain, !!apiGain);
             return;
         }
         throw new Error(`签到没成功（${res?.code ?? "-"} ${res?.message || res?.msg || "没有返回内容"}），打开一次 App 重新抓凭证`);
@@ -181,13 +182,13 @@ class UserInfo {
         if (ctx.lines.length) emit("");
         emit(`${icon("account")} [${accountName(this)}]`);
         for (const line of [].concat(lines || [])) emit(line);
-        if (gain) emit(`📦 签到累计：+${size(gain)}${fromAPI ? "" : "（本机记录）"}`);
+        if (gain) emit(`${icon("package")} 签到累计：+${size(gain)}${fromAPI ? "" : "（本机记录）"}`);
         if (sp) {
-            emit(`💾 总容量：${size(sp.total)}`);
-            if (sp.used) emit(`🗂 已用：${size(sp.used)}`);
-            if (sp.free) emit(`🆓 剩余：${size(sp.free)}`);
+            emit(`${icon("disk")} 总容量：${size(sp.total)}`);
+            if (sp.used) emit(`${icon("folder")} 已用：${size(sp.used)}`);
+            if (sp.free) emit(`${icon("free")} 剩余：${size(sp.free)}`);
         } else {
-            emit(`📦 网盘容量：这次没读到，不影响签到`);
+            emit(`${icon("package")} 网盘容量：这次没读到，不影响签到`);
         }
     }
 }
@@ -227,17 +228,28 @@ const ICON = {
     done: "🎉",
     sad: "😵",
     sign: "✨",
+    streak: "🔥",
+    calendar: "🗓",
     gift: "🎁",
+    box: "🎁",
     coin: "🪙",
+    cash: "💰",
     money: "💵",
+    payout: "💸",
     wallet: "🏦",
     profit: "📈",
-    task: "📋",
-    box: "🎁",
+    commission: "💼",
+    redpack: "🧧",
     energy: "⚡",
+    task: "📋",
+    package: "📦",
+    disk: "💾",
+    folder: "🗂",
+    free: "🆓",
     vip: "👑",
     expire: "⏳",
     status: "📅",
+    tip: "💡",
     key: "🔑",
     result: "🎯"
 };
@@ -291,12 +303,12 @@ async function saveCredential() {
     $.setjson(ctx.saved, CkName);
 
     const tip = [
-        `账号 ${accountName(next)}`,
-        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
-        `${cronDesc()}自动签到`,
-        "可关闭「获取CK」"
-    ].filter(Boolean).join(" ｜ ");
-    $.msg("夸克网盘签到", isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+        `${icon("account")} 账号：${accountName(next)}`,
+        ctx.saved.length > 1 ? `${icon("summary")} 共 ${ctx.saved.length} 个账号` : "",
+        `${icon("task")} 自动签到：${cronDesc()}`,
+        `${icon("info")} 抓完可关「获取CK」`
+    ].filter(Boolean).join("\n");
+    $.msg("夸克网盘签到", isUpdate ? `${icon("success")} 凭证已更新` : `${icon("success")} 凭证已保存`, tip);
 }
 
 //把 cron 翻成人话：30 9 * * * → 每天 09:30
@@ -433,7 +445,7 @@ function mergeCap(a, b) {
     ctx.users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
     await run(ctx.users);
 })().catch(e => {
-    $.logErr(e), $.msg($.name, "⛔️ 这次没跑通", e?.message || e);
+    $.logErr(e), $.msg($.name, `${icon("error")} 这次没跑通`, e?.message || e);
 }).finally(async () => {
     $.done({ ok: 1 });
 });

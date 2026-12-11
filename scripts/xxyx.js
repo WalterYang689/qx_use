@@ -1,9 +1,10 @@
 /*
-晓晓优选签到 · v1.1.1
+晓晓优选签到 · v1.1.2
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.1.2  2026-12-12  通知图标统一走调色板，凭证提示逐行展示
 v1.1.1  2026-12-12  支持多账号，通知展示能量、签到、宝箱、任务与账户收益
 v1.0.0  2026-12-11  上线：每日签到与能量宝箱
 
@@ -154,13 +155,13 @@ class UserInfo {
         let signLines = [];
 
         if (Number(panel.todaySignIn) === 1) {
-            signLines = ["✨ 签到：今日已签过"];
+            signLines = [`${icon("sign")} 签到：今日已签过`];
         } else {
             sign = await this.signIn();
             const base = Number(sign.baseEnergy) || 0;
             const extra = Number(sign.milestoneEnergy) || 0;
             signLines = [`${icon("done")} 签到成功：+${sign.totalEnergy ?? base + extra} 克能量`];
-            if (extra > 0) signLines.push(`🎁 里程碑加成：+${extra} 克（基础 ${base} 克）`);
+            if (extra > 0) signLines.push(`${icon("gift")} 里程碑加成：+${extra} 克（基础 ${base} 克）`);
             //签到完再拿一次面板，宝箱状态以后端为准
             panel = await this.getInfo();
             today = (panel.calendars || []).find(e => Number(e.isToday) === 1) || today;
@@ -176,11 +177,11 @@ class UserInfo {
         const taskDesc = taskLines.desc;
         const days = panel.continuousDays ?? sign?.continuousDays ?? 0;
         const lines = [
-            `⚡ 能量：${energyAfter} 克（本次 +${energyAfter - energyBefore}）`,
+            `${icon("energy")} 能量：${energyAfter} 克（本次 +${energyAfter - energyBefore}）`,
             ...signLines,
             ...this.accountLines(userInfo, days),
             boxLine,
-            taskDesc ? `📋 任务：${taskDesc}` : ""
+            taskDesc ? `${icon("task")} 任务：${taskDesc}` : ""
         ].filter(Boolean);
         if (ctx.lines.length) emit("");
         emit(`${icon("account")} [${accountName(tagUser)}]`);
@@ -252,10 +253,10 @@ class UserInfo {
         const score = userInfo?.availableScore;
         const cash = userInfo?.totalCashBackAmount;
         const orders = userInfo?.orderNum;
-        if (score !== undefined && score !== null && score !== "") lines.push(`💰 可提现积分：${score}`);
-        if (Number(cash) > 0) lines.push(`💵 累计返现：${cash} 元`);
-        if (Number(orders) > 0) lines.push(`📦 累计订单：${orders} 单`);
-        if (Number(days) > 0) lines.push(`🔥 签到天数：${days} 天`);
+        if (score !== undefined && score !== null && score !== "") lines.push(`${icon("cash")} 可提现积分：${score}`);
+        if (Number(cash) > 0) lines.push(`${icon("money")} 累计返现：${cash} 元`);
+        if (Number(orders) > 0) lines.push(`${icon("package")} 累计订单：${orders} 单`);
+        if (Number(days) > 0) lines.push(`${icon("streak")} 签到天数：${days} 天`);
         return lines;
     }
 
@@ -263,15 +264,15 @@ class UserInfo {
     dealBox(sign, panel, today) {
         const box = sign?.box;
         if (box && (typeof box !== "object" || Object.keys(box).length)) {
-            return `🎁 宝箱：开启成功，${this.parseBox(box)}`;
+            return `${icon("box")} 宝箱：开启成功，${this.parseBox(box)}`;
         }
-        if (Number(panel.boxObtained) === 1) return "🎁 宝箱：今天已开过";
+        if (Number(panel.boxObtained) === 1) return `${icon("box")} 宝箱：今天已开过`;
         if (Number(today.isBoxDay) === 1) {
             const why = Number(panel.hasBrokenStreak) === 1 ? "本轮连签中断，没满 7 天" : "签到接口没返回开箱结果，去 App「签到」页点一下宝箱";
-            return `🎁 宝箱：今天是宝箱日，没开出奖励（${why}）`;
+            return `${icon("box")} 宝箱：今天是宝箱日，没开出奖励（${why}）`;
         }
         const day = Number(panel.currentDayIndex) || 0;
-        return `🎁 宝箱：本轮第 ${day % 7 || 7}/7 天，满签第 7 天开`;
+        return `${icon("box")} 宝箱：本轮第 ${day % 7 || 7}/7 天，满签第 7 天开`;
     }
 
     //把 box 里的奖励翻成一句话
@@ -331,17 +332,28 @@ const ICON = {
     done: "🎉",
     sad: "😵",
     sign: "✨",
+    streak: "🔥",
+    calendar: "🗓",
     gift: "🎁",
+    box: "🎁",
     coin: "🪙",
+    cash: "💰",
     money: "💵",
+    payout: "💸",
     wallet: "🏦",
     profit: "📈",
-    task: "📋",
-    box: "🎁",
+    commission: "💼",
+    redpack: "🧧",
     energy: "⚡",
+    task: "📋",
+    package: "📦",
+    disk: "💾",
+    folder: "🗂",
+    free: "🆓",
     vip: "👑",
     expire: "⏳",
     status: "📅",
+    tip: "💡",
     key: "🔑",
     result: "🎯"
 };
@@ -388,11 +400,11 @@ async function saveCredential() {
     $.setjson(ctx.saved, CkName);
 
     const tip = [
-        `账号 ${accountName(next)}`,
-        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
-        "可关闭「获取CK」"
-    ].filter(Boolean).join(" ｜ ");
-    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+        `${icon("account")} 账号：${accountName(next)}`,
+        ctx.saved.length > 1 ? `${icon("summary")} 共 ${ctx.saved.length} 个账号` : "",
+        `${icon("info")} 抓完可关「获取CK」`
+    ].filter(Boolean).join("\n");
+    $.msg($.name, isUpdate ? `${icon("success")} 凭证已更新` : `${icon("success")} 凭证已保存`, tip);
 }
 
 /* ------------------------------ 工具 ------------------------------ */
@@ -462,7 +474,7 @@ function lowerKeys(obj) {
     ctx.users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
     await run(ctx.users);
 })().catch(e => {
-    $.logErr(e), $.msg($.name, "⛔️ 这次没跑通", e?.message || e);
+    $.logErr(e), $.msg($.name, `${icon("error")} 这次没跑通`, e?.message || e);
 }).finally(async () => {
     $.done({ ok: 1 });
 });
