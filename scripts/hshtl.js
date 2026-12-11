@@ -50,7 +50,7 @@ async function run(users) {
         } catch (e) {
             if (ctx.lines.length) emit("");
             emit(`${icon("account")} [${accountName(user)}]`);
-            emit(`${icon("error")} 签到失败：${e?.message || e}`);
+            emit(`${icon("sad")} 签到失败：${e?.message || e}`);
         }
     }
     const fail = users.length - ctx.success;
@@ -111,7 +111,7 @@ class UserInfo {
         if (String(st?.today) === "1") return signedLines(st?.signnum);
 
         const res = await this.userSign();
-        if (res?.code === 200) return [`🎉 签到成功`].concat(daysLines(res?.data?.mum ?? st?.signnum));
+        if (res?.code === 200) return [`${icon("done")} 签到成功`].concat(daysLines(res?.data?.mum ?? st?.signnum));
         if (`${res?.msg}`.includes("已签到")) return signedLines(st?.signnum);
         throw new Error(res?.msg || "签到没成功，稍后再试");
     }
@@ -227,12 +227,14 @@ function debugLog(tag, payload) {
 const ICON = {
     summary: "📊",
     account: "👤",
-    success: "💚",
-    fail: "💔",
+    success: "👍",
+    fail: "🙁",
     error: "⛔️",
     warn: "⚠️",
     info: "ℹ️",
     pending: "⏳",
+    done: "🎉",
+    sad: "😵",
     sign: "✨",
     gift: "🎁",
     coin: "🪙",

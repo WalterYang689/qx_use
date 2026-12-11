@@ -52,7 +52,7 @@ async function run(users) {
         } catch (e) {
             if (ctx.lines.length) emit("");
             emit(`${icon("account")} [${accountName(user)}]`);
-            emit(`${icon("error")} 签到失败：${e?.message || e}`);
+            emit(`${icon("sad")} 签到失败：${e?.message || e}`);
         }
     }
     const fail = users.length - ctx.success;
@@ -220,12 +220,14 @@ function debugLog(tag, payload) {
 const ICON = {
     summary: "📊",
     account: "👤",
-    success: "💚",
-    fail: "💔",
+    success: "👍",
+    fail: "🙁",
     error: "⛔️",
     warn: "⚠️",
     info: "ℹ️",
     pending: "⏳",
+    done: "🎉",
+    sad: "😵",
     sign: "✨",
     gift: "🎁",
     coin: "🪙",

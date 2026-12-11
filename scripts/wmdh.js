@@ -73,7 +73,7 @@ async function run(users) {
             fail++;
             emit("");
             emit(`${icon("account")} [${accountName(user)}]`);
-            emit(`${icon("error")} 兑换失败：${e?.message || e}`);
+            emit(`${icon("sad")} 兑换失败：${e?.message || e}`);
         }
         await $.wait(2000 + Math.random() * 3000);
     }
@@ -278,12 +278,14 @@ async function fetchUserInfo(user) {
 const ICON = {
     summary: "📊",
     account: "👤",
-    success: "💚",
-    fail: "💔",
+    success: "👍",
+    fail: "🙁",
     error: "⛔️",
     warn: "⚠️",
     info: "ℹ️",
     pending: "⏳",
+    done: "🎉",
+    sad: "😵",
     sign: "✨",
     gift: "🎁",
     coin: "🪙",

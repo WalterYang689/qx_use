@@ -55,7 +55,7 @@ async function run(users) {
         } catch (e) {
             if (ctx.lines.length) emit("");
             emit(`${icon("account")} [${accountName(user)}]`);
-            emit(`${icon("error")} 签到失败：${e?.message || e}`);
+            emit(`${icon("sad")} 签到失败：${e?.message || e}`);
         }
     }
     const fail = users.length - ctx.success;
@@ -160,7 +160,7 @@ class UserInfo {
             sign = await this.signIn();
             const base = Number(sign.baseEnergy) || 0;
             const extra = Number(sign.milestoneEnergy) || 0;
-            signLines = [`🎉 签到成功：+${sign.totalEnergy ?? base + extra} 克能量`];
+            signLines = [`${icon("done")} 签到成功：+${sign.totalEnergy ?? base + extra} 克能量`];
             if (extra > 0) signLines.push(`🎁 里程碑加成：+${extra} 克（基础 ${base} 克）`);
             //签到完再拿一次面板，宝箱状态以后端为准
             panel = await this.getInfo();
@@ -323,12 +323,14 @@ function debugLog(tag, payload) {
 const ICON = {
     summary: "📊",
     account: "👤",
-    success: "💚",
-    fail: "💔",
+    success: "👍",
+    fail: "🙁",
     error: "⛔️",
     warn: "⚠️",
     info: "ℹ️",
     pending: "⏳",
+    done: "🎉",
+    sad: "😵",
     sign: "✨",
     gift: "🎁",
     coin: "🪙",

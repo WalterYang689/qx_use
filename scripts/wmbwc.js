@@ -41,7 +41,7 @@ async function main() {
         } catch (e) {
             if ($.notifyMsg.length) DoubleLog("");
             DoubleLog(`${icon("account")} [${accountName(user)}]`);
-            DoubleLog(`${icon("error")} 签到失败：${e.message || e}`);
+            DoubleLog(`${icon("sad")} 签到失败：${e.message || e}`);
         }
     }
     const failCount = $.userList.length - $.succCount;
@@ -123,7 +123,7 @@ class UserInfo {
         }
         const got = `${res?.data?.rewardValue ?? ""}`.trim();
         const boost = `${res?.data?.boostRewardValue ?? ""}`.trim();
-        const lines = [`🎉 签到成功${got ? `：+${got} 金币` : ""}`];
+        const lines = [`${icon("done")} 签到成功${got ? `：+${got} 金币` : ""}`];
         if (boost && boost !== "0") lines.push(`🎁 连续加成：+${boost} 金币`);
         if (daysAfter > 0) lines.push(`🔥 连续签到：${daysAfter} 天`);
         await this.claimTiers();
@@ -651,12 +651,14 @@ async function fetchUserInfo(user) {
 const ICON = {
     summary: "📊",
     account: "👤",
-    success: "💚",
-    fail: "💔",
+    success: "👍",
+    fail: "🙁",
     error: "⛔️",
     warn: "⚠️",
     info: "ℹ️",
     pending: "⏳",
+    done: "🎉",
+    sad: "😵",
     sign: "✨",
     gift: "🎁",
     coin: "🪙",
