@@ -9,447 +9,535 @@ v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到
 使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
 */
 const $ = new Env("歪麦霸王餐");
-const ckName = "wmbwc_data";
-const userCookie = $.toObj($.isNode() ? process.env[ckName] : $.getdata(ckName)) || [];
-$.userIdx = 0, $.userList = [], $.notifyMsg = [];
-$.succCount = 0;
-$.is_debug = ($.isNode() ? process.env.IS_DEDUG : $.getdata('is_debug')) || 'false';
+const CkName = "wmbwc_data";
 
-const ApiBase = "https://wmapp-api-v2.waimaimingtang.com/api";
-const OldBase = "https://wmapp-api.waimaimingtang.com";
-const H5Key = "jnd674751fh6fkgu";
-const AppVersion = "1.1.223";
-let Keys = null;
+/* ------------------------------ 常量 ------------------------------ */
 
-//------------------------------------------
-async function main() {
-    Keys = loadKeys();
-    for (let user of $.userList) {
+const App = {
+    version: "1.1.223",
+    baseV2: "https://wmapp-api-v2.waimaimingtang.com/api", //加密接口
+    baseV1: "https://wmapp-api.waimaimingtang.com",        //明文接口
+    h5Key: "jnd674751fh6fkgu"                              //H5 抓凭证用的 AES 密钥
+};
+
+//接口路径集中管理，新增任务只在这里加一项
+const Api = {
+    signStatus: "/bwc/sign-in/status",
+    signIn: "/bwc/sign-in/sign",
+    earningHome: "/bwc/waimaimt-web-bwc/user/task/earning/home",
+    balance: userId => `/fission/account/balance/${userId}`
+};
+
+//App 客户端内置的一对 RSA 密钥：请求密钥用公钥包裹，响应密钥用私钥解开
+const RSA_PUB = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDc1awKURsvACHORUhbbrebf3xuSy2v2DLO0wUP3Wh9ehWdrq2B3TiwHJpvl7jP2VZNvPjdjFLQ8J+X3KcqierF8RinhfPEhYDWF91BqExMKzg7BJJC+IOiW8OFFKrWRGudWzC9N2Dtm6/WvAyCnB0apEdN385qExv6nXzoVnEuAQIDAQAB";
+const RSA_PRI = "MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAJcDOP6tHa3CyPBkOSs18kKdvwvQ3yniGOrXOiBx4gojn7skzjJZqLlECI7bIXLElADQm82saferyHZegxYdxIKnOM4H0ECH6BmuXlhY7Q6LA85wFAttIYpbJUKfPYQI8Wuz/wm4KurZY1IibemKGzaOeSHhseeSBgno2eNSbXzjAgMBAAECgYAsazE/kBIzwyCxvPkn4aVRvO6t/hE2U5/6q7YYRwcy7kmUlX3lR4Qegol147TR+kqCdtntRHKi/C9pyeELB1R+mf9r34/yZnz8DjQHo7/UmZq3Fqew9p5FtmZq2d+EDWcwhfm8B3NJdBPtNAcuq4PcxzPYcICoW/2xW1M5pWbV4QJBAM4U5SQtOIW+6UXTi75djP9qIqy1WcuFmbugmLRodogkn5MTKph0S6cFoRdR9SCofzQp0jHYuro7PkVr8Wgj3zECQQC7l4BPD88SK+rl4N6WgP/i3AW0RfwWq3yL3Kren3teyVh0+xcp0Lfuw+5fEvEK9AwGkhaXW8zAw4o4c2PjxiBTAkEAkjkHQT0I3vVQBWiNvhwY4F3Jjqv6s8rvAs93qoJ4oC8EPtIZpiTWTQNUgvx3Jp4H69ZEu3OhQmSo0Y8+sfrJ8QJAGe4oM0WJJwbhEmOSARXVySMGutONtAiCT8bx65H5+LE2Q/1NR19tfViiA4xXu17epq3c55Et7VtaKNFydlK1twJBAIFWaFIv0VvQaYv8ykYcb3RDtFKMehhSZ7tGe4WJ1lSGtA9J6f7ZEAOKH3SbOYfRvfT+7pSrQYdYBJvp+SxvSUg=";
+
+/* ------------------------------ 运行态 ------------------------------ */
+
+const ctx = {
+    lines: [],
+    success: 0,
+    saved: parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [],
+    debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
+};
+
+/* ------------------------------ 主流程 ------------------------------ */
+
+async function run(users) {
+    for (const user of users) {
         try {
             const signLine = await user.sign();
-            await user.account(signLine);
-            $.succCount++;
+            await user.report(signLine);
+            ctx.success++;
         } catch (e) {
-            DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
+            emit(`⛔️ [${user.userName}] ${e?.message || e}`);
         }
     }
-    $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
-    await sendMsg($.notifyMsg.join("\n"));
+    $.msg($.name, `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`, ctx.lines.join("\n"));
 }
 
-//用户
+/* ------------------------------ 账号 ------------------------------ */
+
 class UserInfo {
-    constructor(user) {
-        this.index = ++$.userIdx;
-        this.token = user.token || "";
-        this.userId = user.userId || "";
-        this.city = user.city || "信阳市";
-        this.userName = user.userName || `账号${this.index}`;
-        this.deviceId = user.deviceId || uuid();
-        this.headers = {
-            'content-type': `application/json;charset=UTF-8`,
-            'accept': `*/*`,
-            'application': `app`,
-            'apiversion': `2`,
-            'appversion': AppVersion,
-            'appchannel': `App Store`,
-            'system': `iOS`,
-            'x-device-type': `iOS`,
-            'x-device-id': this.deviceId,
-            'city': encodeURIComponent(this.city),
-            'waimai-accept-encoding': `gzip`,
-            'token': this.token
-        };
-        this.fetch = async (path, body = {}) => {
-            const res = await EncryptedCall(path, body, this.headers);
-            debug({ code: res?.code, msg: res?.msg }, path.substring(path.lastIndexOf('/') + 1));
-            if (res?.code && res.code != 200) throw new Error(res?.msg || `接口没有返回内容，稍后再试`);
-            return res;
-        }
+    constructor(raw, index) {
+        this.token = raw.token || "";
+        this.userId = raw.userId || "";
+        this.city = raw.city || "信阳市";
+        this.userName = raw.userName || `账号${index}`;
+        this.deviceId = raw.deviceId || uuid();
     }
-    //签到状态
+
+    //token 可能被刷新，头部按需生成
+    get headers() {
+        return {
+            "content-type": "application/json;charset=UTF-8",
+            "accept": "*/*",
+            "application": "app",
+            "apiversion": "2",
+            "appversion": App.version,
+            "appchannel": "App Store",
+            "system": "iOS",
+            "x-device-type": "iOS",
+            "x-device-id": this.deviceId,
+            "city": encodeURIComponent(this.city),
+            "waimai-accept-encoding": "gzip",
+            "token": this.token
+        };
+    }
+
+    //统一走加密接口，业务码异常直接抛错
+    async call(path, payload = {}) {
+        const res = await callEncrypted(path, payload, this.headers);
+        debugLog(path.split("/").pop(), { code: res?.code, msg: res?.msg });
+        if (res?.code && res.code !== 200) throw new Error(res?.msg || "接口没有返回内容，稍后再试");
+        return res;
+    }
+
     async signStatus() {
-        const res = await this.fetch(`/bwc/sign-in/status`);
+        const res = await this.call(Api.signStatus);
         return res?.data || {};
     }
-    //签到
+
     async sign() {
-        const st = await this.signStatus();
-        if (st.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${st.cumulativeDays ?? 0} 天`;
-        const res = await this.fetch(`/bwc/sign-in/sign`);
-        const st2 = await this.signStatus();
-        const days = st2.cumulativeDays ?? st.cumulativeDays ?? 0;
+        const before = await this.signStatus();
+        if (before.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${before.cumulativeDays ?? 0} 天`;
+
+        const res = await this.call(Api.signIn);
+        const after = await this.signStatus();
+        const days = after.cumulativeDays ?? before.cumulativeDays ?? 0;
         const exp = res?.data?.expGained;
         return `✅ 签到成功${exp ? ` +${exp} 经验` : ""} ｜ 连续 ${days} 天`;
     }
-    //金币与账户信息（签到后输出，一个账号一段）
-    async account(signLine) {
-        const [earn, balance] = [await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/home`), await this.balance()];
+
+    //签到结果 + 金币 + 余额，一个账号一段
+    async report(signLine) {
+        const [earn, balance] = await Promise.all([this.call(Api.earningHome), this.balance()]);
         const d = earn?.data || {};
 
-        DoubleLog(`[${this.userName}] ${signLine}`);
-        DoubleLog(`金币 ${num(d.goldIncome)} ｜ 待领 ${num(d.pendingGoldAmount)}`);
+        emit(`[${this.userName}] ${signLine}`);
+        emit(`金币 ${money(d.goldIncome)} ｜ 待领 ${money(d.pendingGoldAmount)}`);
         const task = signTaskLine(d);
-        if (task) DoubleLog(task);
-        DoubleLog(`账户余额 ${num(balance?.accountBalance)} ｜ 总余额 ${num(balance?.totalBalance)} ｜ 已提现 ${balance?.withdrawCount ?? 0} 次`);
+        if (task) emit(task);
+        emit(`账户余额 ${money(balance?.accountBalance)} ｜ 总余额 ${money(balance?.totalBalance)} ｜ 已提现 ${balance?.withdrawCount ?? 0} 次`);
     }
-    //账户余额（明文接口）
+
+    //余额走明文接口
     async balance() {
-        const url = `${OldBase}/fission/account/balance/${this.userId}`;
-        const res = await RawRequest({ url, headers: { 'application': `app`, 'token': this.token, 'accept': `*/*` } });
-        const data = $.toObj(RawBody(res)) || {};
-        return data?.data || {};
+        const res = await rawRequest({
+            url: App.baseV1 + Api.balance(this.userId),
+            headers: { "application": "app", "accept": "*/*", "token": this.token }
+        });
+        return bodyObject(res.body).data || {};
     }
 }
 
-/* ------------------------------ 接口层 ------------------------------ */
+/* ------------------------------ 请求层 ------------------------------ */
 
-//固定 RSA 密钥对（App 客户端内置，请求密钥用它包裹，响应密钥用它解开）
-const PUB_KEY = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDc1awKURsvACHORUhbbrebf3xuSy2v2DLO0wUP3Wh9ehWdrq2B3TiwHJpvl7jP2VZNvPjdjFLQ8J+X3KcqierF8RinhfPEhYDWF91BqExMKzg7BJJC+IOiW8OFFKrWRGudWzC9N2Dtm6/WvAyCnB0apEdN385qExv6nXzoVnEuAQIDAQAB";
-const PRI_KEY = "MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAJcDOP6tHa3CyPBkOSs18kKdvwvQ3yniGOrXOiBx4gojn7skzjJZqLlECI7bIXLElADQm82saferyHZegxYdxIKnOM4H0ECH6BmuXlhY7Q6LA85wFAttIYpbJUKfPYQI8Wuz/wm4KurZY1IibemKGzaOeSHhseeSBgno2eNSbXzjAgMBAAECgYAsazE/kBIzwyCxvPkn4aVRvO6t/hE2U5/6q7YYRwcy7kmUlX3lR4Qegol147TR+kqCdtntRHKi/C9pyeELB1R+mf9r34/yZnz8DjQHo7/UmZq3Fqew9p5FtmZq2d+EDWcwhfm8B3NJdBPtNAcuq4PcxzPYcICoW/2xW1M5pWbV4QJBAM4U5SQtOIW+6UXTi75djP9qIqy1WcuFmbugmLRodogkn5MTKph0S6cFoRdR9SCofzQp0jHYuro7PkVr8Wgj3zECQQC7l4BPD88SK+rl4N6WgP/i3AW0RfwWq3yL3Kren3teyVh0+xcp0Lfuw+5fEvEK9AwGkhaXW8zAw4o4c2PjxiBTAkEAkjkHQT0I3vVQBWiNvhwY4F3Jjqv6s8rvAs93qoJ4oC8EPtIZpiTWTQNUgvx3Jp4H69ZEu3OhQmSo0Y8+sfrJ8QJAGe4oM0WJJwbhEmOSARXVySMGutONtAiCT8bx65H5+LE2Q/1NR19tfViiA4xXu17epq3c55Et7VtaKNFydlK1twJBAIFWaFIv0VvQaYv8ykYcb3RDtFKMehhSZ7tGe4WJ1lSGtA9J6f7ZEAOKH3SbOYfRvfT+7pSrQYdYBJvp+SxvSUg=";
+//加密接口：AES 加密请求体，RSA 包裹 AES 密钥，响应按返回头里的密钥解开
+async function callEncrypted(path, payload, headers) {
+    const key = randStr(32);
+    const wrap = B64.encode(Rsa.encrypt(Text.utf8(B64.encode(Text.utf8(key))), "pub"));
+    const body = B64.encode(Aes.encrypt(Text.utf8(JSON.stringify(payload)), key));
 
-function loadKeys() {
-    const pub = ReadPublicKey(PUB_KEY), pri = ReadPrivateKey(PRI_KEY);
-    return {
-        pub: { n: pub.n, e: pub.e, size: `${pub.n.toString(16)}`.length / 2 | 0 },
-        pri: { n: pri.n, d: pri.d, size: `${pri.n.toString(16)}`.length / 2 | 0 }
-    };
+    const res = await rawRequest({
+        method: "POST",
+        url: App.baseV2 + path,
+        headers: { ...headers, "encrypt-key": wrap },
+        body
+    });
+
+    const text = responseText(res);
+    const parsed = parseJson(text);
+    const respKey = res.headers["encrypt-key"];
+    if (!respKey) return unwrap(parsed ?? text);
+
+    const decKey = Text.fromUtf8(Rsa.decrypt(B64.decode(respKey), "pri"));
+    const aesKey = Text.fromUtf8(B64.decode(decKey));
+    if (parsed && typeof parsed.data === "string") parsed.data = unwrap(Aes.decrypt(parsed.data, aesKey));
+    else return unwrap(parseJson(Aes.decrypt(text, aesKey)));
+    return unwrap(parsed);
 }
 
-//新接口：AES 加密请求体，RSA 包裹密钥，响应同理解密
-async function EncryptedCall(path, params, headers) {
-    const key = RandStr(32);
-    const wrap = BytesToB64(RsaEncrypt(Utf8Bytes(BytesToB64(Utf8Bytes(key))), Keys.pub));
-    const body = BytesToB64(AesEncrypt(Utf8Bytes(JSON.stringify(params)), key));
-    const res = await RawRequest({ method: "POST", url: ApiBase + path, headers: { ...headers, 'encrypt-key': wrap }, body });
-    const respKey = res.headers['encrypt-key'];
-    const text = RawBody(res);
-    let obj = $.toObj(text);
-    if (!respKey) return Unwrap(obj ?? text);
-    const decKey = Utf8BytesToString(RsaDecrypt(B64ToBytes(respKey), Keys.pri));
-    const key2 = Utf8BytesToString(B64ToBytes(decKey));
-    if (obj && typeof obj.data === "string") obj.data = Unwrap(AesDecrypt(obj.data, key2));
-    else obj = Unwrap(AesDecrypt(text.trim(), key2));
-    return Unwrap(obj);
-}
-
-function RawRequest(o) {
+function rawRequest({ method = "GET", url, headers = {}, body }) {
     return new Promise((resolve, reject) => {
-        const method = (o.method || "GET").toUpperCase();
-        const opt = { url: o.url, headers: o.headers || {} };
-        if (o.body !== undefined) opt.body = o.body;
+        const opt = { url, headers };
+        if (body !== undefined) opt.body = body;
         const cb = (err, resp, data) => {
             if (err) return reject(new Error(`${err}`));
-            const headers = {};
-            const raw = (resp && resp.headers) || {};
-            Object.keys(raw).forEach(k => headers[k.toLowerCase()] = raw[k]);
-            resolve({ status: (resp && (resp.status || resp.statusCode)) || 0, headers, body: data });
+            const lower = {};
+            Object.keys(resp?.headers || {}).forEach(k => lower[k.toLowerCase()] = resp.headers[k]);
+            resolve({ status: resp?.status || resp?.statusCode || 0, headers: lower, body: data });
         };
-        method === "POST" ? $httpClient.post(opt, cb) : $httpClient.get(opt, cb);
+        method.toUpperCase() === "POST" ? $httpClient.post(opt, cb) : $httpClient.get(opt, cb);
     });
 }
 
-function RawBody(res) {
-    let body = res && res.body;
-    if (body && typeof body === "object") body = JSON.stringify(body);
-    return `${body ?? ""}`.trim();
+function responseText(res) {
+    const body = res?.body;
+    return `${typeof body === "object" && body ? JSON.stringify(body) : body ?? ""}`.trim();
 }
 
-function Unwrap(v) {
-    let cur = v;
+//请求/响应体可能是明文 JSON，也可能是 base64 后的 JSON
+function bodyObject(raw) {
+    const text = `${raw ?? ""}`.trim();
+    if (!text) return {};
+    return parseJson(text) || parseJson(Text.fromUtf8(B64.decode(text))) || {};
+}
+
+//接口有的包两层 JSON 字符串，逐层解开
+function unwrap(value) {
+    let cur = value;
     for (let i = 0; i < 3 && typeof cur === "string"; i++) {
-        const t = $.toObj(cur);
-        if (!t || typeof t !== "object") break;
-        cur = t;
+        const next = parseJson(cur);
+        if (!next || typeof next !== "object") break;
+        cur = next;
     }
     return cur;
 }
 
-/* ------------------------------ 加解密 ------------------------------ */
+/* ------------------------------ 加密 ------------------------------ */
 
-const SBOX = new Uint8Array(256), RSBOX = new Uint8Array(256), GEXP = new Uint8Array(512), GLOG = new Uint8Array(256);
-(function initTables() {
-    const xt = a => ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff;
-    let x = 1;
-    for (let i = 0; i < 255; i++) { GEXP[i] = x; GLOG[x] = i; x ^= xt(x); }
-    for (let i = 255; i < 512; i++) GEXP[i] = GEXP[i - 255];
-    const rotl = (v, n) => ((v << n) | (v >> (8 - n))) & 0xff;
-    for (let i = 0; i < 256; i++) {
-        const b = i ? GEXP[255 - GLOG[i]] : 0;
-        const s = (b ^ rotl(b, 1) ^ rotl(b, 2) ^ rotl(b, 3) ^ rotl(b, 4) ^ 0x63) & 0xff;
-        SBOX[i] = s; RSBOX[s] = i;
+const Text = {
+    utf8(str) {
+        const bin = unescape(encodeURIComponent(str));
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+    },
+    fromUtf8(bytes) {
+        let s = "";
+        for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
     }
+};
+
+const B64 = {
+    encode(bytes) {
+        let s = "";
+        for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return btoa(s);
+    },
+    decode(str) {
+        const bin = atob(`${str}`.replace(/-/g, "+").replace(/_/g, "/"));
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+    }
+};
+
+//AES-ECB + PKCS7，密钥 16/32 字节都支持
+const Aes = (() => {
+    const SBOX = new Uint8Array(256), RSBOX = new Uint8Array(256), GEXP = new Uint8Array(512), GLOG = new Uint8Array(256);
+    const XTime = a => ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff;
+    const Mul = (a, b) => (a && b) ? GEXP[GLOG[a] + GLOG[b]] : 0;
+
+    (() => {
+        let x = 1;
+        for (let i = 0; i < 255; i++) { GEXP[i] = x; GLOG[x] = i; x ^= XTime(x); }
+        for (let i = 255; i < 512; i++) GEXP[i] = GEXP[i - 255];
+        const rotl = (v, n) => ((v << n) | (v >> (8 - n))) & 0xff;
+        for (let i = 0; i < 256; i++) {
+            const b = i ? GEXP[255 - GLOG[i]] : 0;
+            const s = (b ^ rotl(b, 1) ^ rotl(b, 2) ^ rotl(b, 3) ^ rotl(b, 4) ^ 0x63) & 0xff;
+            SBOX[i] = s, RSBOX[s] = i;
+        }
+    })();
+
+    function schedule(keyBytes) {
+        const Nk = keyBytes.length / 4, Nr = Nk + 6;
+        const w = new Uint8Array(16 * (Nr + 1));
+        w.set(keyBytes);
+        let rcon = 1;
+        for (let i = Nk; i < 4 * (Nr + 1); i++) {
+            let t = [w[4 * i - 4], w[4 * i - 3], w[4 * i - 2], w[4 * i - 1]];
+            if (i % Nk === 0) {
+                t = [SBOX[t[1]] ^ rcon, SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]];
+                rcon = XTime(rcon);
+            } else if (Nk > 6 && i % Nk === 4) {
+                t = t.map(v => SBOX[v]);
+            }
+            for (let j = 0; j < 4; j++) w[4 * i + j] = w[4 * (i - Nk) + j] ^ t[j];
+        }
+        return { w, Nr };
+    }
+
+    const addKey = (s, ks, r) => { for (let i = 0; i < 16; i++) s[i] ^= ks.w[16 * r + i]; };
+    const sub = s => { for (let i = 0; i < 16; i++) s[i] = SBOX[s[i]]; };
+    const invSub = s => { for (let i = 0; i < 16; i++) s[i] = RSBOX[s[i]]; };
+
+    function shift(s) {
+        let t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
+        t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
+        t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
+    }
+    function invShift(s) {
+        let t = s[13]; s[13] = s[9]; s[9] = s[5]; s[5] = s[1]; s[1] = t;
+        t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
+        t = s[3]; s[3] = s[7]; s[7] = s[11]; s[11] = s[15]; s[15] = t;
+    }
+    function mix(s) {
+        for (let c = 0; c < 4; c++) {
+            const i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+            s[i] = Mul(a0, 2) ^ Mul(a1, 3) ^ a2 ^ a3;
+            s[i + 1] = a0 ^ Mul(a1, 2) ^ Mul(a2, 3) ^ a3;
+            s[i + 2] = a0 ^ a1 ^ Mul(a2, 2) ^ Mul(a3, 3);
+            s[i + 3] = Mul(a0, 3) ^ a1 ^ a2 ^ Mul(a3, 2);
+        }
+    }
+    function invMix(s) {
+        for (let c = 0; c < 4; c++) {
+            const i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+            s[i] = Mul(a0, 14) ^ Mul(a1, 11) ^ Mul(a2, 13) ^ Mul(a3, 9);
+            s[i + 1] = Mul(a0, 9) ^ Mul(a1, 14) ^ Mul(a2, 11) ^ Mul(a3, 13);
+            s[i + 2] = Mul(a0, 13) ^ Mul(a1, 9) ^ Mul(a2, 14) ^ Mul(a3, 11);
+            s[i + 3] = Mul(a0, 11) ^ Mul(a1, 13) ^ Mul(a2, 9) ^ Mul(a3, 14);
+        }
+    }
+    function encBlock(s, ks) {
+        addKey(s, ks, 0);
+        for (let r = 1; r < ks.Nr; r++) { sub(s); shift(s); mix(s); addKey(s, ks, r); }
+        sub(s); shift(s); addKey(s, ks, ks.Nr);
+    }
+    function decBlock(s, ks) {
+        addKey(s, ks, ks.Nr);
+        for (let r = ks.Nr - 1; r > 0; r--) { invShift(s); invSub(s); addKey(s, ks, r); invMix(s); }
+        invShift(s); invSub(s); addKey(s, ks, 0);
+    }
+
+    return {
+        encrypt(plain, keyStr) {
+            const ks = schedule(Text.utf8(keyStr));
+            const pad = 16 - (plain.length % 16);
+            const buf = new Uint8Array(plain.length + pad);
+            buf.set(plain);
+            for (let i = plain.length; i < buf.length; i++) buf[i] = pad;
+            for (let i = 0; i < buf.length; i += 16) encBlock(buf.subarray(i, i + 16), ks);
+            return buf;
+        },
+        decrypt(cipher, keyStr) {
+            const raw = typeof cipher === "string" ? B64.decode(cipher.trim()) : cipher;
+            const ks = schedule(Text.utf8(keyStr));
+            const buf = new Uint8Array(raw);
+            for (let i = 0; i < buf.length; i += 16) decBlock(buf.subarray(i, i + 16), ks);
+            let len = buf.length;
+            const pad = buf[len - 1];
+            if (pad > 0 && pad <= 16 && pad <= len) len -= pad;
+            return Text.fromUtf8(buf.subarray(0, len));
+        }
+    };
 })();
 
-const GMul = (a, b) => (a && b) ? GEXP[GLOG[a] + GLOG[b]] : 0;
-const XTime = a => ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff;
-
-function KeySchedule(keyBytes) {
-    const Nk = keyBytes.length / 4, Nr = Nk + 6;
-    const w = new Uint8Array(16 * (Nr + 1));
-    w.set(keyBytes);
-    let rcon = 1;
-    for (let i = Nk; i < 4 * (Nr + 1); i++) {
-        let t = [w[4 * i - 4], w[4 * i - 3], w[4 * i - 2], w[4 * i - 1]];
-        if (i % Nk === 0) {
-            t = [SBOX[t[1]] ^ rcon, SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]];
-            rcon = XTime(rcon);
-        } else if (Nk > 6 && i % Nk === 4) {
-            t = t.map(v => SBOX[v]);
+//BigInt 快速幂
+const Num = {
+    fromBytes(bytes) {
+        let r = 0n;
+        for (let i = 0; i < bytes.length; i++) r = (r << 8n) | BigInt(bytes[i]);
+        return r;
+    },
+    toBytes(value, len) {
+        const out = new Uint8Array(len);
+        let v = value;
+        for (let i = len - 1; i >= 0; i--) { out[i] = Number(v & 255n); v >>= 8n; }
+        return out;
+    },
+    modPow(base, exp, mod) {
+        let r = 1n, b = base % mod, e = exp;
+        while (e > 0n) {
+            if (e & 1n) r = r * b % mod;
+            e >>= 1n;
+            b = b * b % mod;
         }
-        for (let j = 0; j < 4; j++) w[4 * i + j] = w[4 * (i - Nk) + j] ^ t[j];
+        return r;
     }
-    return { w, Nr };
-}
+};
 
-function AddRoundKey(s, ks, r) { for (let i = 0; i < 16; i++) s[i] ^= ks.w[16 * r + i]; }
-function SubBytes(s) { for (let i = 0; i < 16; i++) s[i] = SBOX[s[i]]; }
-function InvSubBytes(s) { for (let i = 0; i < 16; i++) s[i] = RSBOX[s[i]]; }
-function ShiftRows(s) {
-    let t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
-    t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
-    t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
-}
-function InvShiftRows(s) {
-    let t = s[13]; s[13] = s[9]; s[9] = s[5]; s[5] = s[1]; s[1] = t;
-    t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
-    t = s[3]; s[3] = s[7]; s[7] = s[11]; s[11] = s[15]; s[15] = t;
-}
-function MixColumns(s) {
-    for (let c = 0; c < 4; c++) {
-        const i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
-        s[i] = GMul(a0, 2) ^ GMul(a1, 3) ^ a2 ^ a3;
-        s[i + 1] = a0 ^ GMul(a1, 2) ^ GMul(a2, 3) ^ a3;
-        s[i + 2] = a0 ^ a1 ^ GMul(a2, 2) ^ GMul(a3, 3);
-        s[i + 3] = GMul(a0, 3) ^ a1 ^ a2 ^ GMul(a3, 2);
+//DER 只需要取 RSA 的几个大整数
+const Asn1 = {
+    read(buf, pos) {
+        const tag = buf[pos];
+        let len = buf[pos + 1], p = pos + 2;
+        if (len & 0x80) {
+            const n = len & 0x7f;
+            len = 0;
+            for (let i = 0; i < n; i++) len = (len << 8) | buf[p++];
+        }
+        return { tag, start: p, end: p + len };
+    },
+    ints(buf, start, end) {
+        const list = [];
+        let p = start;
+        while (p < end) {
+            const node = this.read(buf, p);
+            if (node.tag === 0x02) list.push(buf.subarray(node.start, node.end));
+            p = node.end;
+        }
+        return list;
+    },
+    //SPKI：AlgorithmIdentifier 之后是 BIT STRING 包着的 RSAPublicKey
+    publicKey(b64) {
+        const buf = B64.decode(b64);
+        const outer = this.read(buf, 0);
+        const alg = this.read(buf, outer.start);
+        const bit = this.read(buf, alg.end);
+        const inner = buf.subarray(bit.start + 1, bit.end);
+        const ints = this.ints(inner, this.read(inner, 0).start, inner.length);
+        return { n: Num.fromBytes(ints[0]), e: Num.fromBytes(ints[1]) };
+    },
+    //PKCS#8：OCTET STRING 包着的 RSAPrivateKey，n 在第 2 个、d 在第 4 个整数
+    privateKey(b64) {
+        const buf = B64.decode(b64);
+        const outer = this.read(buf, 0);
+        const ver = this.read(buf, outer.start);
+        const alg = this.read(buf, ver.end);
+        const oct = this.read(buf, alg.end);
+        const inner = buf.subarray(oct.start, oct.end);
+        const ints = this.ints(inner, this.read(inner, 0).start, inner.length);
+        return { n: Num.fromBytes(ints[1]), d: Num.fromBytes(ints[3]) };
     }
-}
-function InvMixColumns(s) {
-    for (let c = 0; c < 4; c++) {
-        const i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
-        s[i] = GMul(a0, 14) ^ GMul(a1, 11) ^ GMul(a2, 13) ^ GMul(a3, 9);
-        s[i + 1] = GMul(a0, 9) ^ GMul(a1, 14) ^ GMul(a2, 11) ^ GMul(a3, 13);
-        s[i + 2] = GMul(a0, 13) ^ GMul(a1, 9) ^ GMul(a2, 14) ^ GMul(a3, 11);
-        s[i + 3] = GMul(a0, 11) ^ GMul(a1, 13) ^ GMul(a2, 9) ^ GMul(a3, 14);
-    }
-}
-function EncBlock(s, ks) {
-    AddRoundKey(s, ks, 0);
-    for (let r = 1; r < ks.Nr; r++) { SubBytes(s); ShiftRows(s); MixColumns(s); AddRoundKey(s, ks, r); }
-    SubBytes(s); ShiftRows(s); AddRoundKey(s, ks, ks.Nr);
-}
-function DecBlock(s, ks) {
-    AddRoundKey(s, ks, ks.Nr);
-    for (let r = ks.Nr - 1; r > 0; r--) { InvShiftRows(s); InvSubBytes(s); AddRoundKey(s, ks, r); InvMixColumns(s); }
-    InvShiftRows(s); InvSubBytes(s); AddRoundKey(s, ks, 0);
-}
+};
 
-//AES-ECB + PKCS7，返回原始字节
-function AesEncrypt(plainBytes, keyStr) {
-    const ks = KeySchedule(Utf8Bytes(keyStr));
-    const padLen = 16 - (plainBytes.length % 16);
-    const buf = new Uint8Array(plainBytes.length + padLen);
-    buf.set(plainBytes);
-    for (let i = plainBytes.length; i < buf.length; i++) buf[i] = padLen;
-    for (let i = 0; i < buf.length; i += 16) EncBlock(buf.subarray(i, i + 16), ks);
-    return buf;
-}
-function AesDecrypt(b64OrBytes, keyStr) {
-    const raw = typeof b64OrBytes === "string" ? B64ToBytes(b64OrBytes.trim()) : b64OrBytes;
-    const ks = KeySchedule(Utf8Bytes(keyStr));
-    const buf = new Uint8Array(raw);
-    for (let i = 0; i < buf.length; i += 16) DecBlock(buf.subarray(i, i + 16), ks);
-    let len = buf.length;
-    const pad = buf[len - 1];
-    if (pad > 0 && pad <= 16 && pad <= len) len -= pad;
-    return Utf8BytesToString(buf.subarray(0, len));
-}
+const Keys = (() => {
+    const pub = Asn1.publicKey(RSA_PUB);
+    const pri = Asn1.privateKey(RSA_PRI);
+    const size = key => `${key.n.toString(16)}`.length / 2 | 0;
+    return {
+        pub: { n: pub.n, e: pub.e, size: size(pub) },
+        pri: { n: pri.n, d: pri.d, size: size(pri) }
+    };
+})();
 
 //RSA PKCS#1 v1.5
-function RsaEncrypt(msgBytes, key) {
-    const size = key.size, ps = new Uint8Array(size - msgBytes.length - 3);
-    for (let i = 0; i < ps.length; i++) { let v = 0; while (!v) v = Math.floor(Math.random() * 255); ps[i] = v; }
-    const em = new Uint8Array(size);
-    em[0] = 0, em[1] = 2;
-    em.set(ps, 2);
-    em[2 + ps.length] = 0;
-    em.set(msgBytes, 3 + ps.length);
-    return BigToBytes(ModPow(BytesToBig(em), key.e, key.n), size);
-}
-function RsaDecrypt(ctBytes, key) {
-    const size = key.size;
-    const em = BigToBytes(ModPow(BytesToBig(ctBytes), key.d, key.n), size);
-    let i = 2;
-    while (i < em.length && em[i] !== 0) i++;
-    return em.subarray(i + 1);
-}
-
-//BigInt
-function BytesToBig(b) { let r = 0n; for (let i = 0; i < b.length; i++) r = (r << 8n) | BigInt(b[i]); return r; }
-function BigToBytes(v, len) { const out = new Uint8Array(len); for (let i = len - 1; i >= 0; i--) { out[i] = Number(v & 255n); v >>= 8n; } return out; }
-function ModPow(b, e, m) { let r = 1n; b %= m; while (e > 0n) { if (e & 1n) r = r * b % m; e >>= 1n; b = b * b % m; } return r; }
-
-//DER：只取需要的整数
-function DerRead(buf, pos) {
-    const tag = buf[pos];
-    let len = buf[pos + 1], p = pos + 2;
-    if (len & 0x80) {
-        const n = len & 0x7f; len = 0;
-        for (let i = 0; i < n; i++) len = (len << 8) | buf[p++];
+const Rsa = {
+    encrypt(msg, which) {
+        const key = Keys[which];
+        const ps = new Uint8Array(key.size - msg.length - 3);
+        for (let i = 0; i < ps.length; i++) {
+            let v = 0;
+            while (!v) v = Math.floor(Math.random() * 255);
+            ps[i] = v;
+        }
+        const em = new Uint8Array(key.size);
+        em[1] = 2;
+        em.set(ps, 2);
+        em[2 + ps.length] = 0;
+        em.set(msg, 3 + ps.length);
+        return Num.toBytes(Num.modPow(Num.fromBytes(em), key.e, key.n), key.size);
+    },
+    //跳过 00 02 … 00 的填充，返回正文
+    decrypt(cipher, which) {
+        const key = Keys[which];
+        const em = Num.toBytes(Num.modPow(Num.fromBytes(cipher), key.d, key.n), key.size);
+        let i = 2;
+        while (i < em.length && em[i] !== 0) i++;
+        return em.subarray(i + 1);
     }
-    return { tag, len, start: p, end: p + len };
-}
-function DerInts(buf, start, end) {
-    const list = [];
-    let p = start;
-    while (p < end) {
-        const node = DerRead(buf, p);
-        if (node.tag === 0x02) list.push(buf.subarray(node.start, node.end));
-        p = node.end;
-    }
-    return list;
-}
-function ReadPublicKey(b64) {
-    const buf = B64ToBytes(b64);
-    const outer = DerRead(buf, 0);
-    const alg = DerRead(buf, outer.start);
-    const bit = DerRead(buf, alg.end);
-    const inner = buf.subarray(bit.start + 1, bit.end);
-    const ints = DerInts(inner, DerRead(inner, 0).start, inner.length);
-    return { n: BytesToBig(ints[0]), e: BytesToBig(ints[1]) };
-}
-function ReadPrivateKey(b64) {
-    const buf = B64ToBytes(b64);
-    const outer = DerRead(buf, 0);
-    const ver = DerRead(buf, outer.start);
-    const alg = DerRead(buf, ver.end);
-    const oct = DerRead(buf, alg.end);
-    const inner = buf.subarray(oct.start, oct.end);
-    const ints = DerInts(inner, DerRead(inner, 0).start, inner.length);
-    return { n: BytesToBig(ints[1]), d: BytesToBig(ints[3]) };
+};
+
+/* ------------------------------ 展示 ------------------------------ */
+
+function emit(line) {
+    const text = `${line}`.trim();
+    if (!text) return;
+    $.log(text);
+    ctx.lines.push(text);
 }
 
-/* ------------------------------ 工具区 ------------------------------ */
+function money(v) {
+    if (v === null || v === undefined || v === "") return "0.00";
+    const n = Number(v);
+    return isNaN(n) ? `${v}` : n.toFixed(2);
+}
 
-function Utf8Bytes(str) {
-    const bin = unescape(encodeURIComponent(str));
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
+//签到任务进度与下一档连续奖励
+function signTaskLine(data) {
+    const task = (data.signInTaskList || [])[0];
+    if (!task) return "";
+    const days = task.continuousSignInDays ?? 0;
+    const tier = (task.continuousRewardTiers || []).find(e => !e.claimed && e.days > days);
+    return [
+        task.targetCount ? `签到进度 ${task.nowCount ?? 0}/${task.targetCount} 天` : "",
+        tier ? `再签 ${tier.days - days} 天得 ${tier.awardNumber} 金币` : ""
+    ].filter(Boolean).join(" ｜ ");
 }
-function Utf8BytesToString(bytes) {
+
+function debugLog(tag, payload) {
+    if (!ctx.debug) return;
+    console.log(`[调试] ${tag} ${typeof payload === "string" ? payload : JSON.stringify(payload)}`);
+}
+
+/* ------------------------------ 抓凭证 ------------------------------ */
+
+async function saveCredential() {
+    if (typeof $request !== "undefined" && $request.method === "OPTIONS") return;
+
+    const header = lowerKeys(typeof $request !== "undefined" ? $request.headers : {});
+    if (!header["token"]) throw new Error("这次没拿到凭证，进「我的」页面再刷一次");
+
+    const params = parseJson(Aes.decrypt(bodyObject($request?.body).json || "", App.h5Key)) || {};
+    const resBody = bodyObject(typeof $response !== "undefined" ? $response?.body : "");
+    const info = parseJson(Aes.decrypt(resBody.data || "", App.h5Key)) || {};
+    if (!params.userId) throw new Error("凭证里没读到账号，进「我的」页面再刷一次");
+
+    const next = {
+        userId: params.userId,
+        token: header["token"],
+        city: params.city || "信阳市",
+        userName: `${info?.nickName || ""}`.trim() || info?.phoneNumber || `账号${ctx.saved.length + 1}`,
+        deviceId: header["x-device-id"] || uuid()
+    };
+
+    const index = ctx.saved.findIndex(e => e.userId === next.userId);
+    const isUpdate = index >= 0;
+    isUpdate ? ctx.saved[index] = next : ctx.saved.push(next);
+    $.setjson(ctx.saved, CkName);
+
+    const tip = [
+        `账号 ${next.userName}`,
+        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
+        "可关闭「获取CK」"
+    ].filter(Boolean).join(" ｜ ");
+    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+}
+
+/* ------------------------------ 工具 ------------------------------ */
+
+function parseJson(text) {
+    try { return JSON.parse(text); } catch (e) { return null; }
+}
+
+function lowerKeys(obj) {
+    if (!obj) return {};
+    return Object.keys(obj).reduce((acc, k) => (acc[k.toLowerCase()] = obj[k], acc), {});
+}
+
+function randStr(n) {
+    const table = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     let s = "";
-    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-    try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
-}
-function BytesToB64(bytes) {
-    let s = "";
-    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-    return btoa(s);
-}
-function B64ToBytes(b64) {
-    const bin = atob(`${b64}`.replace(/-/g, "+").replace(/_/g, "/"));
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-}
-function RandStr(n) {
-    const t = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    let s = "";
-    for (let i = 0; i < n; i++) s += t.charAt(Math.floor(Math.random() * t.length));
+    for (let i = 0; i < n; i++) s += table.charAt(Math.floor(Math.random() * table.length));
     return s;
 }
+
 function uuid() {
     return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
         const r = Math.random() * 16 | 0;
         return (c === "x" ? r : (r & 3 | 8)).toString(16).toUpperCase();
     });
 }
-function num(v) {
-    if (v === null || v === undefined || v === "") return "0.00";
-    const n = Number(v);
-    return isNaN(n) ? `${v}` : n.toFixed(2);
-}
-//每日签到金币任务进度
-function signTaskLine(d) {
-    const task = (d.signInTaskList || [])[0];
-    if (!task) return "";
-    const parts = [];
-    if (task.targetCount) parts.push(`签到进度 ${task.nowCount ?? 0}/${task.targetCount} 天`);
-    const days = task.continuousSignInDays ?? 0;
-    const tier = (task.continuousRewardTiers || []).find(e => !e.claimed && e.days > days);
-    if (tier) parts.push(`再签 ${tier.days - days} 天得 ${tier.awardNumber} 金币`);
-    return parts.join(" ｜ ");
-}
-function DoubleLog(...t) {
-    $.log(...t);
-    $.notifyMsg.push(t.join(" "));
-}
-function debug(t, tag) {
-    if (`${$.is_debug}` === "true") console.log(`[调试] ${tag} ${typeof t === "string" ? t : JSON.stringify(t)}`);
-}
-function sendMsg(msg) {
-    if (!msg) return;
-    $.msg($.name, $.title, msg);
-}
-
-/* ------------------------------ 抓凭证 ------------------------------ */
-async function getCookie() {
-    if (typeof $request !== "undefined" && $request.method === 'OPTIONS') return;
-    const header = ObjectKeys2LowerCase(typeof $request !== "undefined" ? $request.headers : {}) ?? {};
-    if (!header["token"]) throw new Error("这次没拿到凭证，进「我的」页面再刷一次");
-
-    const reqBody = BodyObj($request?.body);
-    const params = $.toObj(AesDecrypt(reqBody.json || "", H5Key)) || {};
-    const resBody = BodyObj(typeof $response !== "undefined" ? $response?.body : "");
-    const info = $.toObj(AesDecrypt(resBody.data || "", H5Key)) || {};
-
-    const newData = {
-        "userId": params.userId || "",
-        "token": header["token"],
-        "city": params.city || "信阳市",
-        "userName": (`${info?.nickName || ""}`.trim()) || info?.phoneNumber || `账号${userCookie.length + 1}`,
-        "deviceId": header["x-device-id"] || uuid()
-    };
-    if (!newData.userId) throw new Error("凭证里没读到账号，进「我的」页面再刷一次");
-
-    const index = userCookie.findIndex(e => e.userId == newData.userId);
-    const isUpdate = index >= 0;
-    isUpdate ? userCookie[index] = newData : userCookie.push(newData);
-
-    $.setjson(userCookie, ckName);
-    const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");
-    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
-}
-
-//请求/响应体可能是明文 JSON，也可能是 base64 后的 JSON
-function BodyObj(raw) {
-    const text = `${raw ?? ""}`.trim();
-    if (!text) return {};
-    const direct = $.toObj(text);
-    if (direct) return direct;
-    try { return $.toObj(Utf8BytesToString(B64ToBytes(text))) || {}; } catch (e) { return {}; }
-}
-
-function ObjectKeys2LowerCase(obj) {
-    if (!obj) return {};
-    return Object.keys(obj).reduce((a, k) => (a[k.toLowerCase()] = obj[k], a), {});
-}
 
 /* ------------------------------ 启动 ------------------------------ */
+
 (async () => {
     if (typeof $request !== "undefined" || typeof $response !== "undefined") {
-        await getCookie();
-    } else {
-        $.userList = userCookie.map(e => new UserInfo(e));
-        if (!$.userList.length) {
-            $.msg($.name, "⛔️ 没有凭证", "打开 App 进「我的」页面抓一次凭证");
-            return;
-        }
-        await main();
+        await saveCredential();
+        return;
     }
+    const users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
+    if (!users.length) {
+        $.msg($.name, "⛔️ 没有凭证", "打开 App 进「我的」页面抓一次凭证");
+        return;
+    }
+    await run(users);
 })().catch(e => {
     $.msg($.name, "⛔️ 运行出错", `${e?.message || e}`);
-}).finally(() => {
-    $.done();
-});function Env(t, e) { class s { constructor(t) { this.env = t } send(t, e = "GET") { t = "string" == typeof t ? { url: t } : t; let s = this.get; "POST" === e && (s = this.post); const i = new Promise(((e, i) => { s.call(this, t, ((t, s, o) => { t ? i(t) : e(s) })) })); return t.timeout ? ((t, e = 1e3) => Promise.race([t, new Promise(((t, s) => { setTimeout((() => { s(new Error("请求超时")) }), e) }))]))(i, t.timeout) : i } get(t) { return this.send.call(this.env, t) } post(t) { return this.send.call(this.env, t, "POST") } } return new class { constructor(t, e) { this.logLevels = { debug: 0, info: 1, warn: 2, error: 3 }, this.logLevelPrefixs = { debug: "[调试] ", info: "[信息] ", warn: "[警告] ", error: "[错误] " }, this.logLevel = "info", this.name = t, this.http = new s(this), this.data = null, this.dataFile = "box.dat", this.logs = [], this.isMute = !1, this.isNeedRewrite = !1, this.logSeparator = "\n", this.encoding = "utf-8", this.startTime = (new Date).getTime(), Object.assign(this, e), this.log("", `🔔${this.name}, 开始!`) } getEnv() { return "undefined" != typeof $environment && $environment["surge-version"] ? "Surge" : "undefined" != typeof $environment && $environment["stash-version"] ? "Stash" : "undefined" != typeof module && module.exports ? "Node.js" : "undefined" != typeof $task ? "Quantumult X" : "undefined" != typeof $loon ? "Loon" : "undefined" != typeof $rocket ? "Shadowrocket" : void 0 } isNode() { return "Node.js" === this.getEnv() } isQuanX() { return "Quantumult X" === this.getEnv() } isSurge() { return "Surge" === this.getEnv() } isLoon() { return "Loon" === this.getEnv() } isShadowrocket() { return "Shadowrocket" === this.getEnv() } isStash() { return "Stash" === this.getEnv() } toObj(t, e = null) { try { return JSON.parse(t) } catch { return e } } toStr(t, e = null, ...s) { try { return JSON.stringify(t, ...s) } catch { return e } } getjson(t, e) { let s = e; if (this.getdata(t)) try { s = JSON.parse(this.getdata(t)) } catch { } return s } setjson(t, e) { try { return this.setdata(JSON.stringify(t), e) } catch { return !1 } } getScript(t) { return new Promise((e => { this.get({ url: t }, ((t, s, i) => e(i))) })) } runScript(t, e) { return new Promise((s => { let i = this.getdata("@chavy_boxjs_userCfgs.httpapi"); i = i ? i.replace(/\n/g, "").trim() : i; let o = this.getdata("@chavy_boxjs_userCfgs.httpapi_timeout"); o = o ? 1 * o : 20, o = e && e.timeout ? e.timeout : o; const [r, a] = i.split("@"), n = { url: `http://${a}/v1/scripting/evaluate`, body: { script_text: t, mock_type: "cron", timeout: o }, headers: { "X-Key": r, Accept: "*/*" }, policy: "DIRECT", timeout: o }; this.post(n, ((t, e, i) => s(i))) })).catch((t => this.logErr(t))) } loaddata() { if (!this.isNode()) return {}; { this.fs = this.fs ? this.fs : require("fs"), this.path = this.path ? this.path : require("path"); const t = this.path.resolve(this.dataFile), e = this.path.resolve(process.cwd(), this.dataFile), s = this.fs.existsSync(t), i = !s && this.fs.existsSync(e); if (!s && !i) return {}; { const i = s ? t : e; try { return JSON.parse(this.fs.readFileSync(i)) } catch (t) { return {} } } } } writedata() { if (this.isNode()) { this.fs = this.fs ? this.fs : require("fs"), this.path = this.path ? this.path : require("path"); const t = this.path.resolve(this.dataFile), e = this.path.resolve(process.cwd(), this.dataFile), s = this.fs.existsSync(t), i = !s && this.fs.existsSync(e), o = JSON.stringify(this.data); s ? this.fs.writeFileSync(t, o) : i ? this.fs.writeFileSync(e, o) : this.fs.writeFileSync(t, o) } } lodash_get(t, e, s) { const i = e.replace(/\[(\d+)\]/g, ".$1").split("."); let o = t; for (const t of i) if (o = Object(o)[t], void 0 === o) return s; return o } lodash_set(t, e, s) { return Object(t) !== t || (Array.isArray(e) || (e = e.toString().match(/[^.[\]]+/g) || []), e.slice(0, -1).reduce(((t, s, i) => Object(t[s]) === t[s] ? t[s] : t[s] = Math.abs(e[i + 1]) >> 0 == +e[i + 1] ? [] : {}), t)[e[e.length - 1]] = s), t } getdata(t) { let e = this.getval(t); if (/^@/.test(t)) { const [, s, i] = /^@(.*?)\.(.*?)$/.exec(t), o = s ? this.getval(s) : ""; if (o) try { const t = JSON.parse(o); e = t ? this.lodash_get(t, i, "") : e } catch (t) { e = "" } } return e } setdata(t, e) { let s = !1; if (/^@/.test(e)) { const [, i, o] = /^@(.*?)\.(.*?)$/.exec(e), r = this.getval(i), a = i ? "null" === r ? null : r || "{}" : "{}"; try { const e = JSON.parse(a); this.lodash_set(e, o, t), s = this.setval(JSON.stringify(e), i) } catch (e) { const r = {}; this.lodash_set(r, o, t), s = this.setval(JSON.stringify(r), i) } } else s = this.setval(t, e); return s } getval(t) { switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": return $persistentStore.read(t); case "Quantumult X": return $prefs.valueForKey(t); case "Node.js": return this.data = this.loaddata(), this.data[t]; default: return this.data && this.data[t] || null } } setval(t, e) { switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": return $persistentStore.write(t, e); case "Quantumult X": return $prefs.setValueForKey(t, e); case "Node.js": return this.data = this.loaddata(), this.data[e] = t, this.writedata(), !0; default: return this.data && this.data[e] || null } } initGotEnv(t) { this.got = this.got ? this.got : require("got"), this.cktough = this.cktough ? this.cktough : require("tough-cookie"), this.ckjar = this.ckjar ? this.ckjar : new this.cktough.CookieJar, t && (t.headers = t.headers ? t.headers : {}, t && (t.headers = t.headers ? t.headers : {}, void 0 === t.headers.cookie && void 0 === t.headers.Cookie && void 0 === t.cookieJar && (t.cookieJar = this.ckjar))) } get(t, e = (() => { })) { switch (t.headers && (delete t.headers["Content-Type"], delete t.headers["Content-Length"], delete t.headers["content-type"], delete t.headers["content-length"]), t.params && (t.url += "?" + this.queryStr(t.params)), void 0 === t.followRedirect || t.followRedirect || ((this.isSurge() || this.isLoon()) && (t["auto-redirect"] = !1), this.isQuanX() && (t.opts ? t.opts.redirection = !1 : t.opts = { redirection: !1 })), this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": default: this.isSurge() && this.isNeedRewrite && (t.headers = t.headers || {}, Object.assign(t.headers, { "X-Surge-Skip-Scripting": !1 })), $httpClient.get(t, ((t, s, i) => { !t && s && (s.body = i, s.statusCode = s.status ? s.status : s.statusCode, s.status = s.statusCode), e(t, s, i) })); break; case "Quantumult X": this.isNeedRewrite && (t.opts = t.opts || {}, Object.assign(t.opts, { hints: !1 })), $task.fetch(t).then((t => { const { statusCode: s, statusCode: i, headers: o, body: r, bodyBytes: a } = t; e(null, { status: s, statusCode: i, headers: o, body: r, bodyBytes: a }, r, a) }), (t => e(t && t.error || "UndefinedError"))); break; case "Node.js": let s = require("iconv-lite"); this.initGotEnv(t), this.got(t).on("redirect", ((t, e) => { try { if (t.headers["set-cookie"]) { const s = t.headers["set-cookie"].map(this.cktough.Cookie.parse).toString(); s && this.ckjar.setCookieSync(s, null), e.cookieJar = this.ckjar } } catch (t) { this.logErr(t) } })).then((t => { const { statusCode: i, statusCode: o, headers: r, rawBody: a } = t, n = s.decode(a, this.encoding); e(null, { status: i, statusCode: o, headers: r, rawBody: a, body: n }, n) }), (t => { const { message: i, response: o } = t; e(i, o, o && s.decode(o.rawBody, this.encoding)) })); break } } post(t, e = (() => { })) { const s = t.method ? t.method.toLocaleLowerCase() : "post"; switch (t.body && t.headers && !t.headers["Content-Type"] && !t.headers["content-type"] && (t.headers["content-type"] = "application/x-www-form-urlencoded"), t.headers && (delete t.headers["Content-Length"], delete t.headers["content-length"]), void 0 === t.followRedirect || t.followRedirect || ((this.isSurge() || this.isLoon()) && (t["auto-redirect"] = !1), this.isQuanX() && (t.opts ? t.opts.redirection = !1 : t.opts = { redirection: !1 })), this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": default: this.isSurge() && this.isNeedRewrite && (t.headers = t.headers || {}, Object.assign(t.headers, { "X-Surge-Skip-Scripting": !1 })), $httpClient[s](t, ((t, s, i) => { !t && s && (s.body = i, s.statusCode = s.status ? s.status : s.statusCode, s.status = s.statusCode), e(t, s, i) })); break; case "Quantumult X": t.method = s, this.isNeedRewrite && (t.opts = t.opts || {}, Object.assign(t.opts, { hints: !1 })), $task.fetch(t).then((t => { const { statusCode: s, statusCode: i, headers: o, body: r, bodyBytes: a } = t; e(null, { status: s, statusCode: i, headers: o, body: r, bodyBytes: a }, r, a) }), (t => e(t && t.error || "UndefinedError"))); break; case "Node.js": let i = require("iconv-lite"); this.initGotEnv(t); const { url: o, ...r } = t; this.got[s](o, r).then((t => { const { statusCode: s, statusCode: o, headers: r, rawBody: a } = t, n = i.decode(a, this.encoding); e(null, { status: s, statusCode: o, headers: r, rawBody: a, body: n }, n) }), (t => { const { message: s, response: o } = t; e(s, o, o && i.decode(o.rawBody, this.encoding)) })); break } } time(t, e = null) { const s = e ? new Date(e) : new Date; let i = { "M+": s.getMonth() + 1, "d+": s.getDate(), "H+": s.getHours(), "m+": s.getMinutes(), "s+": s.getSeconds(), "q+": Math.floor((s.getMonth() + 3) / 3), S: s.getMilliseconds() }; /(y+)/.test(t) && (t = t.replace(RegExp.$1, (s.getFullYear() + "").substr(4 - RegExp.$1.length))); for (let e in i) new RegExp("(" + e + ")").test(t) && (t = t.replace(RegExp.$1, 1 == RegExp.$1.length ? i[e] : ("00" + i[e]).substr(("" + i[e]).length))); return t } queryStr(t) { let e = ""; for (const s in t) { let i = t[s]; null != i && "" !== i && ("object" == typeof i && (i = JSON.stringify(i)), e += `${s}=${i}&`) } return e = e.substring(0, e.length - 1), e } msg(e = t, s = "", i = "", o = {}) { const r = t => { const { $open: e, $copy: s, $media: i, $mediaMime: o } = t; switch (typeof t) { case void 0: return t; case "string": switch (this.getEnv()) { case "Surge": case "Stash": default: return { url: t }; case "Loon": case "Shadowrocket": return t; case "Quantumult X": return { "open-url": t }; case "Node.js": return }case "object": switch (this.getEnv()) { case "Surge": case "Stash": case "Shadowrocket": default: { const r = {}; let a = t.openUrl || t.url || t["open-url"] || e; a && Object.assign(r, { action: "open-url", url: a }); let n = t["update-pasteboard"] || t.updatePasteboard || s; if (n && Object.assign(r, { action: "clipboard", text: n }), i) { let t, e, s; if (i.startsWith("http")) t = i; else if (i.startsWith("data:")) { const [t] = i.split(";"), [, o] = i.split(","); e = o, s = t.replace("data:", "") } else { e = i, s = (t => { const e = { JVBERi0: "application/pdf", R0lGODdh: "image/gif", R0lGODlh: "image/gif", iVBORw0KGgo: "image/png", "/9j/": "image/jpg" }; for (var s in e) if (0 === t.indexOf(s)) return e[s]; return null })(i) } Object.assign(r, { "media-url": t, "media-base64": e, "media-base64-mime": o ?? s }) } return Object.assign(r, { "auto-dismiss": t["auto-dismiss"], sound: t.sound }), r } case "Loon": { const s = {}; let o = t.openUrl || t.url || t["open-url"] || e; o && Object.assign(s, { openUrl: o }); let r = t.mediaUrl || t["media-url"]; return i?.startsWith("http") && (r = i), r && Object.assign(s, { mediaUrl: r }), console.log(JSON.stringify(s)), s } case "Quantumult X": { const o = {}; let r = t["open-url"] || t.url || t.openUrl || e; r && Object.assign(o, { "open-url": r }); let a = t["media-url"] || t.mediaUrl; i?.startsWith("http") && (a = i), a && Object.assign(o, { "media-url": a }); let n = t["update-pasteboard"] || t.updatePasteboard || s; return n && Object.assign(o, { "update-pasteboard": n }), console.log(JSON.stringify(o)), o } case "Node.js": return }default: return } }; if (!this.isMute) switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": default: $notification.post(e, s, i, r(o)); break; case "Quantumult X": $notify(e, s, i, r(o)); break; case "Node.js": break }if (!this.isMuteLog) { let t = ["", "==============📣系统通知📣=============="]; t.push(e), s && t.push(s), i && t.push(i), console.log(t.join("\n")), this.logs = this.logs.concat(t) } } debug(...t) { this.logLevels[this.logLevel] <= this.logLevels.debug && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.debug}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } info(...t) { this.logLevels[this.logLevel] <= this.logLevels.info && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.info}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } warn(...t) { this.logLevels[this.logLevel] <= this.logLevels.warn && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.warn}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } error(...t) { this.logLevels[this.logLevel] <= this.logLevels.error && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.error}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } log(...t) { t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(t.map((t => t ?? String(t))).join(this.logSeparator)) } logErr(t, e) { switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": case "Quantumult X": default: this.log("", `❗️${this.name}, 错误!`, e, t); break; case "Node.js": this.log("", `❗️${this.name}, 错误!`, e, void 0 !== t.message ? t.message : t, t.stack); break } } wait(t) { return new Promise((e => setTimeout(e, t))) } done(t = {}) { const e = ((new Date).getTime() - this.startTime) / 1e3; switch (this.log("", `🔔${this.name}, 结束! 🕛 ${e} 秒`), this.log(), this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": case "Quantumult X": default: $done(t); break; case "Node.js": process.exit(1) } } }(t, e) }
+}).finally(() => $.done());
+function Env(t, e) { class s { constructor(t) { this.env = t } send(t, e = "GET") { t = "string" == typeof t ? { url: t } : t; let s = this.get; "POST" === e && (s = this.post); const i = new Promise(((e, i) => { s.call(this, t, ((t, s, o) => { t ? i(t) : e(s) })) })); return t.timeout ? ((t, e = 1e3) => Promise.race([t, new Promise(((t, s) => { setTimeout((() => { s(new Error("请求超时")) }), e) }))]))(i, t.timeout) : i } get(t) { return this.send.call(this.env, t) } post(t) { return this.send.call(this.env, t, "POST") } } return new class { constructor(t, e) { this.logLevels = { debug: 0, info: 1, warn: 2, error: 3 }, this.logLevelPrefixs = { debug: "[调试] ", info: "[信息] ", warn: "[警告] ", error: "[错误] " }, this.logLevel = "info", this.name = t, this.http = new s(this), this.data = null, this.dataFile = "box.dat", this.logs = [], this.isMute = !1, this.isNeedRewrite = !1, this.logSeparator = "\n", this.encoding = "utf-8", this.startTime = (new Date).getTime(), Object.assign(this, e), this.log("", `🔔${this.name}, 开始!`) } getEnv() { return "undefined" != typeof $environment && $environment["surge-version"] ? "Surge" : "undefined" != typeof $environment && $environment["stash-version"] ? "Stash" : "undefined" != typeof module && module.exports ? "Node.js" : "undefined" != typeof $task ? "Quantumult X" : "undefined" != typeof $loon ? "Loon" : "undefined" != typeof $rocket ? "Shadowrocket" : void 0 } isNode() { return "Node.js" === this.getEnv() } isQuanX() { return "Quantumult X" === this.getEnv() } isSurge() { return "Surge" === this.getEnv() } isLoon() { return "Loon" === this.getEnv() } isShadowrocket() { return "Shadowrocket" === this.getEnv() } isStash() { return "Stash" === this.getEnv() } toObj(t, e = null) { try { return JSON.parse(t) } catch { return e } } toStr(t, e = null, ...s) { try { return JSON.stringify(t, ...s) } catch { return e } } getjson(t, e) { let s = e; if (this.getdata(t)) try { s = JSON.parse(this.getdata(t)) } catch { } return s } setjson(t, e) { try { return this.setdata(JSON.stringify(t), e) } catch { return !1 } } getScript(t) { return new Promise((e => { this.get({ url: t }, ((t, s, i) => e(i))) })) } runScript(t, e) { return new Promise((s => { let i = this.getdata("@chavy_boxjs_userCfgs.httpapi"); i = i ? i.replace(/\n/g, "").trim() : i; let o = this.getdata("@chavy_boxjs_userCfgs.httpapi_timeout"); o = o ? 1 * o : 20, o = e && e.timeout ? e.timeout : o; const [r, a] = i.split("@"), n = { url: `http://${a}/v1/scripting/evaluate`, body: { script_text: t, mock_type: "cron", timeout: o }, headers: { "X-Key": r, Accept: "*/*" }, policy: "DIRECT", timeout: o }; this.post(n, ((t, e, i) => s(i))) })).catch((t => this.logErr(t))) } loaddata() { if (!this.isNode()) return {}; { this.fs = this.fs ? this.fs : require("fs"), this.path = this.path ? this.path : require("path"); const t = this.path.resolve(this.dataFile), e = this.path.resolve(process.cwd(), this.dataFile), s = this.fs.existsSync(t), i = !s && this.fs.existsSync(e); if (!s && !i) return {}; { const i = s ? t : e; try { return JSON.parse(this.fs.readFileSync(i)) } catch (t) { return {} } } } } writedata() { if (this.isNode()) { this.fs = this.fs ? this.fs : require("fs"), this.path = this.path ? this.path : require("path"); const t = this.path.resolve(this.dataFile), e = this.path.resolve(process.cwd(), this.dataFile), s = this.fs.existsSync(t), i = !s && this.fs.existsSync(e), o = JSON.stringify(this.data); s ? this.fs.writeFileSync(t, o) : i ? this.fs.writeFileSync(e, o) : this.fs.writeFileSync(t, o) } } lodash_get(t, e, s) { const i = e.replace(/\[(\d+)\]/g, ".$1").split("."); let o = t; for (const t of i) if (o = Object(o)[t], void 0 === o) return s; return o } lodash_set(t, e, s) { return Object(t) !== t || (Array.isArray(e) || (e = e.toString().match(/[^.[\]]+/g) || []), e.slice(0, -1).reduce(((t, s, i) => Object(t[s]) === t[s] ? t[s] : t[s] = Math.abs(e[i + 1]) >> 0 == +e[i + 1] ? [] : {}), t)[e[e.length - 1]] = s), t } getdata(t) { let e = this.getval(t); if (/^@/.test(t)) { const [, s, i] = /^@(.*?)\.(.*?)$/.exec(t), o = s ? this.getval(s) : ""; if (o) try { const t = JSON.parse(o); e = t ? this.lodash_get(t, i, "") : e } catch (t) { e = "" } } return e } setdata(t, e) { let s = !1; if (/^@/.test(e)) { const [, i, o] = /^@(.*?)\.(.*?)$/.exec(e), r = this.getval(i), a = i ? "null" === r ? null : r || "{}" : "{}"; try { const e = JSON.parse(a); this.lodash_set(e, o, t), s = this.setval(JSON.stringify(e), i) } catch (e) { const r = {}; this.lodash_set(r, o, t), s = this.setval(JSON.stringify(r), i) } } else s = this.setval(t, e); return s } getval(t) { switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": return $persistentStore.read(t); case "Quantumult X": return $prefs.valueForKey(t); case "Node.js": return this.data = this.loaddata(), this.data[t]; default: return this.data && this.data[t] || null } } setval(t, e) { switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": return $persistentStore.write(t, e); case "Quantumult X": return $prefs.setValueForKey(t, e); case "Node.js": return this.data = this.loaddata(), this.data[e] = t, this.writedata(), !0; default: return this.data && this.data[e] || null } } initGotEnv(t) { this.got = this.got ? this.got : require("got"), this.cktough = this.cktough ? this.cktough : require("tough-cookie"), this.ckjar = this.ckjar ? this.ckjar : new this.cktough.CookieJar, t && (t.headers = t.headers ? t.headers : {}, t && (t.headers = t.headers ? t.headers : {}, void 0 === t.headers.cookie && void 0 === t.headers.Cookie && void 0 === t.cookieJar && (t.cookieJar = this.ckjar))) } get(t, e = (() => { })) { switch (t.headers && (delete t.headers["Content-Type"], delete t.headers["Content-Length"], delete t.headers["content-type"], delete t.headers["content-length"]), t.params && (t.url += "?" + this.queryStr(t.params)), void 0 === t.followRedirect || t.followRedirect || ((this.isSurge() || this.isLoon()) && (t["auto-redirect"] = !1), this.isQuanX() && (t.opts ? t.opts.redirection = !1 : t.opts = { redirection: !1 })), this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": default: this.isSurge() && this.isNeedRewrite && (t.headers = t.headers || {}, Object.assign(t.headers, { "X-Surge-Skip-Scripting": !1 })), $httpClient.get(t, ((t, s, i) => { !t && s && (s.body = i, s.statusCode = s.status ? s.status : s.statusCode, s.status = s.statusCode), e(t, s, i) })); break; case "Quantumult X": this.isNeedRewrite && (t.opts = t.opts || {}, Object.assign(t.opts, { hints: !1 })), $task.fetch(t).then((t => { const { statusCode: s, statusCode: i, headers: o, body: r, bodyBytes: a } = t; e(null, { status: s, statusCode: i, headers: o, body: r, bodyBytes: a }, r, a) }), (t => e(t && t.error || "UndefinedError"))); break; case "Node.js": let s = require("iconv-lite"); this.initGotEnv(t), this.got(t).on("redirect", ((t, e) => { try { if (t.headers["set-cookie"]) { const s = t.headers["set-cookie"].map(this.cktough.Cookie.parse).toString(); s && this.ckjar.setCookieSync(s, null), e.cookieJar = this.ckjar } } catch (t) { this.logErr(t) } })).then((t => { const { statusCode: i, statusCode: o, headers: r, rawBody: a } = t, n = s.decode(a, this.encoding); e(null, { status: i, statusCode: o, headers: r, rawBody: a, body: n }, n) }), (t => { const { message: i, response: o } = t; e(i, o, o && s.decode(o.rawBody, this.encoding)) })); break } } post(t, e = (() => { })) { const s = t.method ? t.method.toLocaleLowerCase() : "post"; switch (t.body && t.headers && !t.headers["Content-Type"] && !t.headers["content-type"] && (t.headers["content-type"] = "application/x-www-form-urlencoded"), t.headers && (delete t.headers["Content-Length"], delete t.headers["content-length"]), void 0 === t.followRedirect || t.followRedirect || ((this.isSurge() || this.isLoon()) && (t["auto-redirect"] = !1), this.isQuanX() && (t.opts ? t.opts.redirection = !1 : t.opts = { redirection: !1 })), this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": default: this.isSurge() && this.isNeedRewrite && (t.headers = t.headers || {}, Object.assign(t.headers, { "X-Surge-Skip-Scripting": !1 })), $httpClient[s](t, ((t, s, i) => { !t && s && (s.body = i, s.statusCode = s.status ? s.status : s.statusCode, s.status = s.statusCode), e(t, s, i) })); break; case "Quantumult X": t.method = s, this.isNeedRewrite && (t.opts = t.opts || {}, Object.assign(t.opts, { hints: !1 })), $task.fetch(t).then((t => { const { statusCode: s, statusCode: i, headers: o, body: r, bodyBytes: a } = t; e(null, { status: s, statusCode: i, headers: o, body: r, bodyBytes: a }, r, a) }), (t => e(t && t.error || "UndefinedError"))); break; case "Node.js": let i = require("iconv-lite"); this.initGotEnv(t); const { url: o, ...r } = t; this.got[s](o, r).then((t => { const { statusCode: s, statusCode: o, headers: r, rawBody: a } = t, n = i.decode(a, this.encoding); e(null, { status: s, statusCode: o, headers: r, rawBody: a, body: n }, n) }), (t => { const { message: s, response: o } = t; e(s, o, o && i.decode(o.rawBody, this.encoding)) })); break } } time(t, e = null) { const s = e ? new Date(e) : new Date; let i = { "M+": s.getMonth() + 1, "d+": s.getDate(), "H+": s.getHours(), "m+": s.getMinutes(), "s+": s.getSeconds(), "q+": Math.floor((s.getMonth() + 3) / 3), S: s.getMilliseconds() }; /(y+)/.test(t) && (t = t.replace(RegExp.$1, (s.getFullYear() + "").substr(4 - RegExp.$1.length))); for (let e in i) new RegExp("(" + e + ")").test(t) && (t = t.replace(RegExp.$1, 1 == RegExp.$1.length ? i[e] : ("00" + i[e]).substr(("" + i[e]).length))); return t } queryStr(t) { let e = ""; for (const s in t) { let i = t[s]; null != i && "" !== i && ("object" == typeof i && (i = JSON.stringify(i)), e += `${s}=${i}&`) } return e = e.substring(0, e.length - 1), e } msg(e = t, s = "", i = "", o = {}) { const r = t => { const { $open: e, $copy: s, $media: i, $mediaMime: o } = t; switch (typeof t) { case void 0: return t; case "string": switch (this.getEnv()) { case "Surge": case "Stash": default: return { url: t }; case "Loon": case "Shadowrocket": return t; case "Quantumult X": return { "open-url": t }; case "Node.js": return }case "object": switch (this.getEnv()) { case "Surge": case "Stash": case "Shadowrocket": default: { const r = {}; let a = t.openUrl || t.url || t["open-url"] || e; a && Object.assign(r, { action: "open-url", url: a }); let n = t["update-pasteboard"] || t.updatePasteboard || s; if (n && Object.assign(r, { action: "clipboard", text: n }), i) { let t, e, s; if (i.startsWith("http")) t = i; else if (i.startsWith("data:")) { const [t] = i.split(";"), [, o] = i.split(","); e = o, s = t.replace("data:", "") } else { e = i, s = (t => { const e = { JVBERi0: "application/pdf", R0lGODdh: "image/gif", R0lGODlh: "image/gif", iVBORw0KGgo: "image/png", "/9j/": "image/jpg" }; for (var s in e) if (0 === t.indexOf(s)) return e[s]; return null })(i) } Object.assign(r, { "media-url": t, "media-base64": e, "media-base64-mime": o ?? s }) } return Object.assign(r, { "auto-dismiss": t["auto-dismiss"], sound: t.sound }), r } case "Loon": { const s = {}; let o = t.openUrl || t.url || t["open-url"] || e; o && Object.assign(s, { openUrl: o }); let r = t.mediaUrl || t["media-url"]; return i?.startsWith("http") && (r = i), r && Object.assign(s, { mediaUrl: r }), console.log(JSON.stringify(s)), s } case "Quantumult X": { const o = {}; let r = t["open-url"] || t.url || t.openUrl || e; r && Object.assign(o, { "open-url": r }); let a = t["media-url"] || t.mediaUrl; i?.startsWith("http") && (a = i), a && Object.assign(o, { "media-url": a }); let n = t["update-pasteboard"] || t.updatePasteboard || s; return n && Object.assign(o, { "update-pasteboard": n }), console.log(JSON.stringify(o)), o } case "Node.js": return }default: return } }; if (!this.isMute) switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": default: $notification.post(e, s, i, r(o)); break; case "Quantumult X": $notify(e, s, i, r(o)); break; case "Node.js": break }if (!this.isMuteLog) { let t = ["", "==============📣系统通知📣=============="]; t.push(e), s && t.push(s), i && t.push(i), console.log(t.join("\n")), this.logs = this.logs.concat(t) } } debug(...t) { this.logLevels[this.logLevel] <= this.logLevels.debug && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.debug}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } info(...t) { this.logLevels[this.logLevel] <= this.logLevels.info && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.info}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } warn(...t) { this.logLevels[this.logLevel] <= this.logLevels.warn && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.warn}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } error(...t) { this.logLevels[this.logLevel] <= this.logLevels.error && (t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(`${this.logLevelPrefixs.error}${t.map((t => t ?? String(t))).join(this.logSeparator)}`)) } log(...t) { t.length > 0 && (this.logs = [...this.logs, ...t]), console.log(t.map((t => t ?? String(t))).join(this.logSeparator)) } logErr(t, e) { switch (this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": case "Quantumult X": default: this.log("", `❗️${this.name}, 错误!`, e, t); break; case "Node.js": this.log("", `❗️${this.name}, 错误!`, e, void 0 !== t.message ? t.message : t, t.stack); break } } wait(t) { return new Promise((e => setTimeout(e, t))) } done(t = {}) { const e = ((new Date).getTime() - this.startTime) / 1e3; switch (this.log("", `🔔${this.name}, 结束! 🕛 ${e} 秒`), this.log(), this.getEnv()) { case "Surge": case "Loon": case "Stash": case "Shadowrocket": case "Quantumult X": default: $done(t); break; case "Node.js": process.exit(1) } } }(t, e) }
