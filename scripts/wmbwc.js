@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.4.0
+歪麦霸王餐 · v1.4.1
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.4.1  2026-12-12  签到后顺带领累计签到奖励（7/14/21/28 天档），领到才提示
 v1.4.0  2026-12-12  签到改走金币中心「每日签到得金币」的领取接口，按当天档位领，签完复查
 v1.3.4  2026-12-12  签到后复查状态，签不上就不报成功；签到天数与已签到判断兼容多种字段
 v1.3.3  2026-12-12  会员状态改成一行说清：会员类型、到期时间、剩余或过期天数
@@ -95,7 +96,10 @@ class UserInfo {
         const task = await this.signTask();
         const days = Number(task.continuousSignInDays) || 0;
         const item = todaySlot(task);
-        if (isSlotSigned(item)) return `✨ 今日已签到 ｜ 连续 ${days} 天`;
+        if (isSlotSigned(item)) {
+            await this.claimTiers();
+            return `✨ 今日已签到 ｜ 连续 ${days} 天`;
+        }
         if (!item) throw new Error("签到任务里没有今天的档位，稍后再试");
         const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
             taskId: task.id,
@@ -104,7 +108,10 @@ class UserInfo {
             sort: item.sort
         });
         const code = `${res?.code ?? ""}`;
-        if (code === "4302") return `✨ 今日已签到 ｜ 连续 ${days} 天`;
+        if (code === "4302") {
+            await this.claimTiers();
+            return `✨ 今日已签到 ｜ 连续 ${days} 天`;
+        }
         if (code !== "200") throw new Error(`${res?.msg ?? ""}`.trim() || `签到失败（${code || "无返回"}）`);
         //领完再查一次，确认状态和天数
         let daysAfter = days;
@@ -118,7 +125,30 @@ class UserInfo {
         const got = `${res?.data?.rewardValue ?? ""}`.trim();
         const boost = `${res?.data?.boostRewardValue ?? ""}`.trim();
         const bonus = boost && boost !== "0" ? `（含加成 ${boost}）` : "";
+        await this.claimTiers();
         return `✅ 签到成功${got ? ` +${got} 金币${bonus}` : ""} ｜ 连续 ${daysAfter} 天`;
+    }
+
+    //累计签到奖励（7/14/21/28 天），够档就领，领到才提示
+    async claimTiers() {
+        this.rewardLines = [];
+        try {
+            const q = await this.fetch(`/bwc/sign-in/query-cumulative-rewards`);
+            const tiers = (q?.data || []).filter(t => Number(t.remainingDays) <= 0 && !/^(RECEIVED|CLAIMED|GOT|FINISH|DONE)/i.test(`${t.status}`) && !/已领/.test(`${t.status}`));
+            for (const t of tiers) {
+                const r = await this.raw(`/bwc/sign-in/claim-cumulative-reward`, { cumulativeDays: t.cumulativeDays });
+                if (`${r?.code}` === "200") {
+                    const items = (t.rewardItems || []).map(x => `${x.rewardName}+${x.rewardAmount}`).join("、");
+                    this.rewardLines.push(`🎁 累计签到 ${t.cumulativeDays} 天奖励已领${items ? `：${items}` : ""}`);
+                } else if (!/已领|重复/.test(`${r?.msg || ""}`)) {
+                    this.rewardLines.push(`ℹ️ 累计 ${t.cumulativeDays} 天奖励没领到：${`${r?.msg || ""}`.trim() || `错误码 ${r?.code ?? "无"}`}`);
+                }
+                await $.wait(1500);
+            }
+        } catch (e) {
+            debug(e?.message || e, "tiers");
+        }
+        return this.rewardLines;
     }
 
     //拉签到任务，找不到直接报错
@@ -135,6 +165,7 @@ class UserInfo {
         const d = earn?.data || {};
 
         DoubleLog(`[${accountName(this)}] ${signLine}`);
+        for (const line of this.rewardLines || []) DoubleLog(line);
         DoubleLog(`金币 ${num(d.availableGold)} ｜ 起兑 ${num(d.minimumExchangeNum)}`);
         const task = signTaskLine(d);
         if (task) DoubleLog(task);
