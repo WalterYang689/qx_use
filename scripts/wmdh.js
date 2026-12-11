@@ -1,16 +1,11 @@
 /*
-歪麦霸王餐兑换 · v1.1.6
+歪麦霸王餐兑换 · v1.2.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
-v1.1.6  2026-12-11  UID 标识改为前后截取脱敏（前4+****+后4），不再完整展示
-v1.1.5  2026-12-11  对齐凭证清洗：占位名视为空，标识落到手机号或 UID
-v1.1.4  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
-v1.1.3  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
-v1.1.2  2026-12-11  凭证去重对齐：过滤无凭证脏记录，空 ID 归一
-v1.1.1  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
-v1.1.0  2026-12-11  兑换接口对齐 v2 RSA+AES 加密层，修复响应解密 padding 报错；口令、城市取凭证不写死
+v1.2.0  2026-12-11  通知里的账号标识改成 uid 缩写，与签到脚本一致
+v1.1.0  2026-12-11  兑换接口对齐 v2 RSA+AES 加密层；口令、城市取凭证不写死
 v1.0.0  2026-12-11  从签到脚本拆出的周三口令兑换，复用 wmbwc_data 凭证
 
 使用说明：凭证由歪麦插件「获取CK」保存；兑换口令在插件「兑换口令」项填写，口令变化时更新
@@ -464,13 +459,12 @@ function debugLog(tag, payload) {
 
 /* ------------------------------ 工具 ------------------------------ */
 
-//账户标识：手机号(脱敏) → 昵称/username → UID(前后截取脱敏)，任一非空即用；都没有才兜底账号N
+//账户标识：uid 缩写优先，没有 uid 才退回手机号，任一非空即用
 function accountName(user) {
-    const phone = maskPhone(user.mobile);
-    if (phone) return phone;
-    if (user.userName && !/^账号\d+$/.test(user.userName)) return user.userName;
-    if (user.userId) return maskUid(user.userId);
-    return user.userName || `账号${user.index || 1}`;
+    const id = shortUid(user.userId);
+    if (id) return id;
+    if (user.mobile) return maskPhone(user.mobile);
+    return `账号${user.index || 1}`;
 }
 
 function maskPhone(phone) {
@@ -479,11 +473,12 @@ function maskPhone(phone) {
     return s;
 }
 
-//UID 脱敏：前 4 位 + **** + 后 4 位
-function maskUid(uid) {
-    const s = String(uid || "");
-    if (s.length <= 8) return s;
-    return `${s.slice(0, 4)}****${s.slice(-4)}`;
+//uid 缩写：去掉 _user 尾巴，取短横线后的末段（20230721041426-a387766ddc_user → a387766ddc）
+function shortUid(uid) {
+    const s = `${uid || ""}`.replace(/_user$/i, "").trim();
+    if (!s) return "";
+    const tail = s.split("-").pop() || s;
+    return tail.length > 10 ? tail.slice(-10) : tail;
 }
 
 //同一账号合并成一条：过滤无凭证脏记录，userId 空值归一，占位名视为空

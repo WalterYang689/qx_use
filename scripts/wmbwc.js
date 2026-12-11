@@ -1,50 +1,26 @@
 /*
-歪麦霸王餐 · v2.0.2
+歪麦霸王餐 · v2.1.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
-v2.0.2  2026-12-11  签到双通道：旧签到接口优先，失败回落 App 签到活动（cps_signin），不再因接口变动直接报错
-v2.0.1  2026-12-11  签到逻辑维持原状，只保留抓凭证与加密层的修复
-v2.0.0  2026-12-11  按新抓包重写加密层：响应双层 base64 + AES-256 字节密钥，三种响应体自动识别；抓凭证兼容 x-ios-device-id 与余额路径 uid；签到按 cps_signin 活动接口走，旧接口兜底
-v1.6.0  2026-12-11  带 token 但解不出账号的请求也建号（不再静默丢弃），签到可用；缺 uid 时跳过余额查询
-v1.5.2  2026-12-11  通知里带上脚本版本号，方便确认线上跑的是哪一版
-v1.5.1  2026-12-11  记录凭证来源域名，保存通知与自检都能看出是哪条请求抓到的
-v1.4.4  2026-12-11  诊断范围放宽到该域名下所有非静态请求，避免真实接口不在白名单时完全静默
-v1.4.3  2026-12-11  保存前重读存储防并发覆盖，同一账号半小时内只提示一次
-v1.4.2  2026-12-11  去掉单账号兜底，按 uid/token/手机号认领记录，修复不同来源互相覆盖导致的重复通知
-v1.4.1  2026-12-11  抓凭证降噪：静态资源与埋点不再发诊断，支持 Cookie 取 token，同手机号共用一条记录
-v1.4.0  2026-12-11  抓凭证加诊断：token 支持请求头/链接/请求体多来源提取，抓不到时上报域名、路径与请求头清单
-v1.3.9  2026-12-11  修复抓凭证被静默吞掉：无账号字段也按 token 建号，请求体解密失败容错，去重键空 uid 退化为 token
-v1.3.8  2026-12-11  UID 标识改为前后截取脱敏（前4+****+后4），不再完整展示
-v1.3.7  2026-12-11  消息类接口不带账号时空库静默跳过，不再抛错弹通知；资产叫法对齐页面（可提现麦粒/金币）
-v1.3.6  2026-12-11  签到通知补齐资产项：可提现/总余额/邀请/结算/当月返现/提现次数；金币接口对齐实证 gold/summary，展示可兑金币与起兑门槛
-v1.3.5  2026-12-11  按新抓包修正凭证提取：手机号/UID 取自请求体，老失效接口响应不再解析；清空历史占位名，标识落到手机号或 UID
-v1.3.4  2026-12-11  账号标识优先级调整为 手机号 → 昵称/username → UID，通知行只展示单个账户标识
-v1.3.3  2026-12-11  账号标识改为 UID(完整)优先，其次手机号/昵称，通知行只展示单个账户标识
-v1.3.2  2026-12-11  加固凭证去重：过滤无凭证脏记录、空 ID 归一，单账号兜底覆盖，更新时沿用旧编号名
-v1.3.1  2026-12-11  多账号通知统一带账号标识（手机号优先，User ID 兜底，脱敏展示）
-v1.3.0  2026-12-11  周三口令兑换迁出到独立脚本 wmdh.js，本脚本只保留签到
-v1.2.0  2026-12-11  新增周三口令兑换任务，独立定时开关与口令配置，复用现有凭证
-v1.1.1  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
-v1.1.0  2026-12-11  脚本改为本仓库自维护，签到与金币/余额通知按抓包重写
-v1.0.1  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
-v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币/余额通知
+v2.1.0  2026-12-11  按新抓包重写抓凭证：只认 App 业务域名，埋点/CDN 的伪 token 不再入库；通知精简为 uid 缩写；自检可看最近一次命中的接口
+v2.0.0  2026-12-11  加密层重写：明文接口 AES-128，加密接口 AES-256 + RSA 分体，响应三种形态自动识别；签到双通道
+v1.0.0  2026-12-10  首版，每日签到 + 金币/余额通知
 
-使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
+使用说明：打开 App 进「我的」页面停留几秒，凭证自动存 wmbwc_data，抓完可关闭「获取CK」
 */
 const $ = new Env("歪麦霸王餐");
-const Ver = "2.0.2";
+const Ver = "2.1.0";
 const CkName = "wmbwc_data";
-const DiagName = "wmbwc_diag";     //抓凭证诊断的节流记录
+const LastName = "wmbwc_last";      //最近一次命中的接口，自检用
 const NotifyName = "wmbwc_notify";  //凭证通知的节流记录
 
 /* ------------------------------ 常量 ------------------------------ */
 
 const App = {
     version: "1.1.223",
-    baseV2: "https://wmapp-api-v2.waimaimingtang.com/api", //加密接口
-    baseV1: "https://wmapp-api.waimaimingtang.com",        //明文接口
+    baseV2: "https://wmapp-api-v2.waimaimingtang.com/api", //加密接口，只要 token 就能调
     h5Key: "jnd674751fh6fkgu"                              //H5 固定 AES 密钥（抓凭证）
 };
 
@@ -56,8 +32,7 @@ const Api = {
     cpsSign: "/bwc/waimaimt-web-bwc/activity/cps_signin/sign",
     cpsSignAlt: "/bwc/waimaimt-web-bwc/activity/cps_signin/doSign",
     earningSummary: "/bwc/waimaimt-web-bwc/user/task/earning/gold/summary",
-    userCredit: "/api/api/v2/user/userCreditScore",
-    balance: userId => `/fission/account/balance/${userId}`
+    member: "/bwc/member/info"
 };
 
 //App 客户端内置的一对 RSA 密钥：请求密钥用公钥包裹，响应密钥用私钥解开
@@ -122,11 +97,12 @@ class UserInfo {
         };
     }
 
-    //统一走加密接口，业务码异常直接抛错
+    //统一走加密接口：非 200 一律当失败，避免把服务器的错误页当成签到成功
     async call(path, payload = {}) {
         const res = await callEncrypted(path, payload, this.headers);
         debugLog(path.split("/").pop(), { code: res?.code, msg: res?.msg });
-        if (res?.code && res.code !== 200) throw new Error(res?.msg || "接口没有返回内容，稍后再试");
+        const code = Number(res?.code);
+        if (code !== 200) throw new Error(res?.msg || res?.message || "接口返回异常");
         return res;
     }
 
@@ -135,26 +111,26 @@ class UserInfo {
         try { return await this.call(path, payload); } catch (e) { debugLog(path.split("/").pop(), `${e?.message || e}`); return null; }
     }
 
-    //签到：先走线上一直在用的签到接口，它不可用时再走 App 里的签到活动，两边都覆盖
+    //签到：先走老签到接口，不可用再走 App 的签到活动，两边都覆盖
     async sign() {
         const before = (await this.maybe(Api.signStatus))?.data;
-        if (before?.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${before.cumulativeDays ?? 0} 天`;
+        if (before?.isSignedInToday) return `✨ 今日已签到${before.cumulativeDays ? ` ｜ 连续 ${before.cumulativeDays} 天` : ""}`;
 
         const res = await this.maybe(Api.signIn);
-        if (res && (!res.code || res.code === 200)) {
+        if (res) {
             const after = (await this.maybe(Api.signStatus))?.data;
-            const days = after?.cumulativeDays ?? before?.cumulativeDays ?? 0;
+            const days = after?.cumulativeDays ?? before?.cumulativeDays;
             const exp = res?.data?.expGained;
             return `✅ 签到成功${exp ? ` +${exp} 经验` : ""}${days ? ` ｜ 连续 ${days} 天` : ""}`;
         }
 
-        return await this.signByActivity(res);
+        return await this.signByActivity();
     }
 
-    //签到活动：活动没开就说明原因，开了就领，两种领取路径依次试
-    async signByActivity(failed) {
+    //签到活动：活动没开就说原因，开了再领
+    async signByActivity() {
         const info = (await this.maybe(Api.cpsInfo))?.data;
-        if (!info) throw new Error(failed?.msg || "签到接口没有返回内容，稍后再试");
+        if (!info) throw new Error("签到接口没有返回内容，稍后再试");
 
         const signed = info.signed === true || info.todaySigned === true || info.isSign === true || info.signStatus === 1;
         if (signed) return `✨ 今日已签到${info.continuousDays ? ` ｜ 连续 ${info.continuousDays} 天` : ""}`;
@@ -163,14 +139,12 @@ class UserInfo {
 
         for (const path of [Api.cpsSign, Api.cpsSignAlt]) {
             const got = await this.maybe(path);
-            if (got && (!got.code || got.code === 200)) {
-                return `✅ 签到成功${got.data?.rewardDesc ? ` ｜ ${got.data.rewardDesc}` : ""}`;
-            }
+            if (got) return `✅ 签到成功${got.data?.rewardDesc ? ` ｜ ${got.data.rewardDesc}` : ""}`;
         }
-        throw new Error("签到活动接口没有可用入口，App 里手动签一次看看");
+        throw new Error("签到活动没有可用入口，App 里手动签一次看看");
     }
 
-    //签到结果 + 金币 + 余额，一个账号一段
+    //签到结果 + 金币 + 会员，一个账号一段
     async report(signLine) {
         emit(`[${accountName(this)}] ${signLine}`);
 
@@ -181,39 +155,12 @@ class UserInfo {
             emit(`金币查询失败：${e?.message || e}`);
         }
 
-        //余额接口要 userId，凭证还没补全就跳过，不算失败
-        if (!this.userId) {
-            emit("余额待补全：进 App「我的」再刷一次可自动补上手机号");
-            return;
-        }
         try {
-            const b = await this.balance();
-            emit(`可提现麦粒 ${money(b?.accountBalance)} ｜ 总余额 ${money(b?.totalBalance)} ｜ 邀请 ${money(b?.invitationBalance)} ｜ 结算 ${money(b?.settlementBalance)} ｜ 当月返现 ${money(b?.monthRebate)} ｜ 已提现 ${b?.withdrawCount ?? 0} 次`);
+            const m = (await this.call(Api.member))?.data || {};
+            if (m.levelName || m.memberLevel) emit(`会员 ${m.levelName || m.memberLevel}`);
         } catch (e) {
-            emit(`余额查询失败：${e?.message || e}`);
+            debugLog("member", `${e?.message || e}`);
         }
-    }
-
-    //余额走明文接口，data 是 H5 密钥加密的字符串
-    async balance() {
-        const res = await rawRequest({
-            url: App.baseV1 + Api.balance(this.userId),
-            headers: {
-                "application": "app",
-                "accept": "*/*",
-                "system": "iOS",
-                "appversion": this.appVersion,
-                "apiversion": "2",
-                "city": encodeURIComponent(this.city || "信阳市"),
-                "city-code": this.cityCode || "411503",
-                "token": this.token
-            }
-        });
-        let data = bodyObject(res.body).data;
-        if (typeof data === "string") {
-            try { data = parseJson(Aes.decrypt(data, App.h5Key)); } catch (e) { data = null; }
-        }
-        return data || {};
     }
 }
 
@@ -580,17 +527,17 @@ function debugLog(tag, payload) {
 //鉴权字段可能在请求头、链接参数或解密后的请求体里，按顺序找一遍
 const TokenKeys = ["token", "authorization", "x-token", "access-token", "accesstoken", "user-token", "usertoken", "auth-token", "waimai-token"];
 
-//静态资源与埋点请求没有凭证价值，也不再发诊断，避免通知刷屏
+//静态资源与埋点请求没有凭证价值：clklog 链接里的 token 是项目号，不是用户凭证
 const StaticPath = /\.(js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|map|mp4|json)(\?|$)/i;
-//埋点与静态资源域名：没有凭证价值，连诊断都不发
 const QuietHost = /^https?:\/\/(clklog|cdn|res|static)\./i;
-const ApiHost = /^https?:\/\/[^\/]*waimaimingtang\.com(:\d+)?\//i;
+//只认 App 业务接口，这三个域名才会带用户 token
+const ApiHost = /^https?:\/\/wm(app-api|app-api-v2|h5)\.waimaimingtang\.com(:\d+)?\//i;
 
 function cleanToken(v) {
     return `${v || ""}`.replace(/^Bearer\s+/i, "").trim();
 }
 
-//余额接口把 userId 拼在路径里，是最稳的 uid 来源
+//余额接口把 userId 拼在路径里，抓包时是最稳的 uid 来源
 function uidFromUrl(url) {
     const m = /\/fission\/account\/balance\/([^\/?#]+)/i.exec(`${url || ""}`);
     if (!m) return "";
@@ -622,28 +569,10 @@ function pickToken(header, url, params) {
     return "";
 }
 
-//抓不到凭证时上报一次现场：同一地址十分钟内只报一次，避免刷屏
-function diagnose({ method, url, header, body }) {
+//静默记下最近一次命中的接口：自检里能看到 Loon 到底有没有触发脚本，不弹通知
+function markLast(url, hasToken) {
     const m = /^https?:\/\/([^/?#]+)([^?#]*)/i.exec(`${url || ""}`);
-    const host = m?.[1] || "";
-    const route = m?.[2] || `${url || ""}`;
-
-    const sig = `${host}${route}`;
-    const last = parseJson($.getdata(DiagName)) || {};
-    if (last.sig === sig && Date.now() - (last.at || 0) < 10 * 60 * 1000) return;
-    $.setjson({ sig, at: Date.now() }, DiagName);
-
-    const keys = Object.keys(header)
-        .filter(k => !["host", "content-length", "connection", "accept-encoding", "user-agent"].includes(k))
-        .sort()
-        .join(",");
-    const size = body ? `${body}`.length : 0;
-    $.msg($.name, `🔍 抓凭证诊断 v${Ver}`, [
-        `地址 ${host}${route}`,
-        `方法 ${method}`,
-        `请求头 ${keys || "无"}`,
-        `请求体 ${size ? `${size} 字` : "空"}`
-    ].join("\n"));
+    $.setjson({ host: m?.[1] || "", path: m?.[2] || "", token: Boolean(hasToken), at: Date.now() }, LastName);
 }
 
 async function saveCredential() {
@@ -652,22 +581,23 @@ async function saveCredential() {
     const url = `${req.url || ""}`;
     if (method === "OPTIONS") return;
 
+    //先按域名排掉埋点、CDN 与静态资源：clklog 链接里的 token 是项目号，不是用户凭证
+    if (!ApiHost.test(url) || QuietHost.test(url) || StaticPath.test(url)) return;
+
     const header = lowerKeys(req.headers || {});
+    //明文接口的请求体是 base64({"json": AES(body)})，解开能拿到 userId 与手机号
     let params = {};
     try { params = parseJson(Aes.decrypt(bodyObject(req.body).json || "", App.h5Key)) || {}; } catch (e) { params = {}; }
-    //登录请求体里的 equipmentId 就是设备号，比请求头更可靠
     if (!header["x-device-id"] && params.equipmentId) header["x-device-id"] = `${params.equipmentId}`;
 
     const token = pickToken(header, url, params);
-    if (!token) {
-        if (!ApiHost.test(url) || StaticPath.test(url) || QuietHost.test(url)) return;
-        return diagnose({ method, url, header, body: req.body });
-    }
+    markLast(url, Boolean(token));
+    if (!token) return;   //业务请求头里没有 token 就是没登录，等下一次请求
 
     //H5 的 cookie 凭证优先级低于 App 接口，已有账号就不再重复写入
     if (/^https?:\/\/wmh5\./i.test(url) && ctx.saved.length) return;
 
-    //uid 三处兜底：v1 请求体解密 → 余额接口 URL 路径 → 登录请求体
+    //uid 三处兜底：余额接口路径 → v1 请求体解密 → 登录请求体
     const uid = String(params.userId || uidFromUrl(url) || "");
     const phone = params.phoneNumber ? String(params.phoneNumber) : "";
 
@@ -714,24 +644,21 @@ async function saveCredential() {
     if (throttled(next.token)) return;
 
     const tip = [
-        `账号 ${accountName(next)}${next.weak ? "（凭证待补全）" : ""}`,
-        next.src ? `来源 ${next.src}` : "",
-        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
-        "可关闭「获取CK」"
+        next.weak ? "token 已存 ｜ uid 待补全" : `uid ${shortUid(next.userId)}`,
+        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : ""
     ].filter(Boolean).join(" ｜ ");
     $.msg($.name, before ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
 }
 
 /* ------------------------------ 工具 ------------------------------ */
 
-//账户标识：手机号(脱敏) → 昵称/username → UID(前后截取脱敏)，任一非空即用；都没有才兜底账号N
+//账户标识：uid 缩写（20230721041426-a387766ddc_user → a387766ddc），没有 uid 才退回手机号/token
 function accountName(user) {
-    const phone = maskPhone(user.mobile);
-    if (phone) return phone;
-    if (user.userName && !/^账号\d+$/.test(user.userName)) return user.userName;
-    if (user.userId) return maskUid(user.userId);
-    if (user.weak && user.token) return `凭证 ${`${user.token}`.slice(0, 4)}…`;
-    return user.userName || `账号${user.index || 1}`;
+    const id = shortUid(user.userId);
+    if (id) return id;
+    if (user.mobile) return maskPhone(user.mobile);
+    if (user.token) return `${`${user.token}`.slice(0, 4)}…`;
+    return `账号${user.index || 1}`;
 }
 
 function maskPhone(phone) {
@@ -740,11 +667,12 @@ function maskPhone(phone) {
     return s;
 }
 
-//UID 脱敏：前 4 位 + **** + 后 4 位
-function maskUid(uid) {
-    const s = String(uid || "");
-    if (s.length <= 8) return s;
-    return `${s.slice(0, 4)}****${s.slice(-4)}`;
+//uid 缩写：去掉 _user 尾巴，取短横线后的末段（20230721041426-a387766ddc_user → a387766ddc）
+function shortUid(uid) {
+    const s = `${uid || ""}`.replace(/_user$/i, "").trim();
+    if (!s) return "";
+    const tail = s.split("-").pop() || s;
+    return tail.length > 10 ? tail.slice(-10) : tail;
 }
 
 //同一账号合并成一条：有 userId 按 userId 归一，无则按 token；占位名视为空
@@ -753,6 +681,8 @@ function dedupeById(list) {
     for (const item of list || []) {
         if (!item || typeof item !== "object") continue;
         if (!item.token) continue;
+        //清掉历史遗留的埋点/CDN 伪凭证（来源不是 App 业务域名的一律丢掉）
+        if (item.src && !/^wm(app-api|app-api-v2|h5)\./i.test(`${item.src}`)) continue;
         const key = String(item.userId || "") || `token:${item.token}`;
         const hit = out.findIndex(e => (String(e.userId || "") || `token:${e.token}`) === key);
         if (hit < 0) { item.userName = cleanName(item.userName); out.push(item); continue; }
