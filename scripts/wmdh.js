@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.2.8
+歪麦霸王餐兑换 · v1.2.9
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.2.9  2026-12-12  没有兑换内容一律不报成功；空响应、乱码响应按失败提示，不再被当成成功
 v1.2.8  2026-12-12  兑换结果按业务层判定，外层成功内层失败不再误报成功；通知补失败数；会员状态文案与签到脚本统一
 v1.2.7  2026-12-11  会员状态改为实时调用户信息接口，凭证里的到期日只作兜底
 v1.2.6  2026-12-11  会员到期改取凭证里留存的 vipEndDate，等级回退到会员信息接口
@@ -114,7 +115,8 @@ class UserInfo {
     async call(path, payload = {}) {
         const res = await callEncrypted(path, payload, this.headers);
         debugLog(path.split("/").pop(), { code: res?.code, msg: res?.msg });
-        if (!res || typeof res !== "object") throw new Error("接口没有返回内容，稍后再试");
+        if (!res || typeof res !== "object") throw new Error("接口没有返回可读内容，稍后再试");
+        if (!Object.keys(res).length) throw new Error("接口返回为空，稍后再试");
         return res;
     }
 
@@ -275,16 +277,24 @@ function businessLayer(res) {
     return res && typeof res === "object" ? res : {};
 }
 
+//服务端“成功”类提示词，其它一律当业务提示照实展示
+function isOkMsg(msg) {
+    return /成功|success|^ok$|已完成|已领取/i.test(`${msg || ""}`.trim());
+}
+
 //只认业务层的 code 和 msg：失败就照服务端原话，成功才看权益字段
 function exchangeResult(res) {
     const biz = businessLayer(res);
     const code = `${biz.code ?? biz.resultCode ?? ""}`.trim();
     const msg = `${biz.msg ?? biz.message ?? ""}`.trim();
+    const data = normalizeData(pickData(biz));
+    const reward = hasReward(data);
     const ok = !code || code === "200" || code === "0";
     if (!ok) return { ok: false, text: `ℹ️ ${msg || `兑换失败（${code}）`}` };
-    if (msg && !/^(success|ok|成功)$/i.test(msg)) return { ok: true, text: `✅ ${msg}` };
-    const data = normalizeData(pickData(biz));
-    return { ok: true, text: hasReward(data) ? exchangeRewardLine(data) : "✅ 兑换成功" };
+    //服务端说成功但没给任何兑换内容，多数是活动没开或口令不对，不能报成功
+    if (!reward) return { ok: false, text: `ℹ️ ${msg && !isOkMsg(msg) ? msg : "未返回兑换内容"}` };
+    if (msg && !isOkMsg(msg)) return { ok: false, text: `ℹ️ ${msg}` };
+    return { ok: true, text: exchangeRewardLine(data) };
 }
 
 /* ------------------------------ 奖励文案 ------------------------------ */
