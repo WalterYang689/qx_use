@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.4.2
+歪麦霸王餐 · v1.4.3
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.4.3  2026-12-11  保存前重读存储防并发覆盖，同一账号半小时内只提示一次
 v1.4.2  2026-12-11  去掉单账号兜底，按 uid/token/手机号认领记录，修复不同来源互相覆盖导致的重复通知
 v1.4.1  2026-12-11  抓凭证降噪：静态资源与埋点不再发诊断，支持 Cookie 取 token，同手机号共用一条记录
 v1.4.0  2026-12-11  抓凭证加诊断：token 支持请求头/链接/请求体多来源提取，抓不到时上报域名、路径与请求头清单
@@ -27,7 +28,8 @@ v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到
 */
 const $ = new Env("歪麦霸王餐");
 const CkName = "wmbwc_data";
-const DiagName = "wmbwc_diag"; //抓凭证诊断的节流记录
+const DiagName = "wmbwc_diag";     //抓凭证诊断的节流记录
+const NotifyName = "wmbwc_notify";  //凭证通知的节流记录
 
 /* ------------------------------ 常量 ------------------------------ */
 
@@ -558,6 +560,9 @@ async function saveCredential() {
     const uid = String(params.userId || "");
     const phone = params.phoneNumber ? String(params.phoneNumber) : "";
 
+    //并发请求可能各自读到旧数据，保存前重新读一次，尽量不互相覆盖
+    ctx.saved = dedupeById(freshSaved());
+
     //只按 uid / token / 手机号认领记录，不再用「只有一个账号」兜底，否则不同来源会互相覆盖
     const byId = uid ? ctx.saved.find(e => String(e.userId || "") === uid) : null;
     const byToken = ctx.saved.find(e => e.token === token);
@@ -587,6 +592,8 @@ async function saveCredential() {
     //仅首次拿到账号标识、或本次补齐了手机号/UID 才通知，token 刷新静默保存
     const grew = (!before && Boolean(uid || phone)) || (before && ((!before.mobile && next.mobile) || (!before.userId && next.userId)));
     if (!grew) return;
+
+    if (throttled(`${next.mobile || next.userId || next.token}`)) return;
 
     const tip = [
         `账号 ${accountName(next)}`,
@@ -664,6 +671,23 @@ function mergeByMobile(list) {
 function cleanName(name) {
     const s = `${name || ""}`.trim();
     return /^账号\d+$/.test(s) ? "" : s;
+}
+
+//同一账号半小时内只提示一次，避免同一轮并发请求弹一堆
+function throttled(key) {
+    const map = parseJson($.getdata(NotifyName)) || {};
+    const now = Date.now();
+    Object.keys(map).forEach(k => {
+        if (now - map[k] > 24 * 3600 * 1000) delete map[k];
+    });
+    if (map[key] && now - map[key] < 30 * 60 * 1000) return true;
+    map[key] = now;
+    $.setjson(map, NotifyName);
+    return false;
+}
+
+function freshSaved() {
+    return parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [];
 }
 
 function parseJson(text) {
