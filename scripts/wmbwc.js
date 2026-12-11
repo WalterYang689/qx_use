@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.0.0
+歪麦霸王餐 · v1.0.1
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.0.1  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
 v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币/余额通知
 
 使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
@@ -37,7 +38,7 @@ const RSA_PRI = "MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAJcDOP6tHa3CyPB
 const ctx = {
     lines: [],
     success: 0,
-    saved: parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [],
+    saved: dedupeById(parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || []),
     debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
 };
 
@@ -486,7 +487,7 @@ async function saveCredential() {
         deviceId: header["x-device-id"] || uuid()
     };
 
-    const index = ctx.saved.findIndex(e => e.userId === next.userId);
+    const index = ctx.saved.findIndex(e => String(e.userId) === String(next.userId));
     const isUpdate = index >= 0;
     isUpdate ? ctx.saved[index] = next : ctx.saved.push(next);
     $.setjson(ctx.saved, CkName);
@@ -500,6 +501,20 @@ async function saveCredential() {
 }
 
 /* ------------------------------ 工具 ------------------------------ */
+
+//同一账号的重复条目合并成一条：保留最新字段，用户名优先用真实昵称
+function dedupeById(list) {
+    const out = [];
+    for (const item of list || []) {
+        if (!item || typeof item !== "object") continue;
+        const hit = out.findIndex(e => String(e.userId) === String(item.userId));
+        if (hit < 0) { out.push(item); continue; }
+        const prev = out[hit];
+        const name = !/^账号\d+$/.test(`${prev.userName || ""}`) ? prev.userName : item.userName;
+        out[hit] = { ...prev, ...item, userName: name || item.userName };
+    }
+    return out;
+}
 
 function parseJson(text) {
     try { return JSON.parse(text); } catch (e) { return null; }

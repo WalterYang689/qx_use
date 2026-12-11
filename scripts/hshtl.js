@@ -1,9 +1,10 @@
 /*
-灰太狼霸王餐 · v1.1.4
+灰太狼霸王餐 · v1.1.5
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.5  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
 v1.1.4  2026-12-11  提示文案统一：首次抓取提示「凭证已保存」，同账号再抓提示「凭证已更新」，术语统一为「凭证」，报错与标题表述同步优化
 v1.1.3  2026-12-11  抓 CK 提示改为单行书面表述，出错通知措辞缓和
 v1.1.2  2026-12-11  输出格式对齐仓库其他脚本：账号名只占首行，各维度独立一行，状态行带 ✅/✨
@@ -38,7 +39,7 @@ const ctx = {
     users: [],
     lines: [],
     success: 0,
-    saved: parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [],
+    saved: dedupeById(parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || []),
     debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
 };
 
@@ -217,7 +218,7 @@ async function saveCredential() {
         userName: data?.desen_mobile || data?.mobile || `账号${ctx.saved.length + 1}`
     };
 
-    const index = ctx.saved.findIndex(e => e.userId === next.userId);
+    const index = ctx.saved.findIndex(e => String(e.userId) === String(next.userId));
     const isUpdate = index >= 0;
     isUpdate ? ctx.saved[index] = next : ctx.saved.push(next);
     $.setjson(ctx.saved, CkName);
@@ -231,6 +232,20 @@ async function saveCredential() {
 }
 
 /* ------------------------------ 工具 ------------------------------ */
+
+//同一账号的重复条目合并成一条：保留最新字段，用户名优先用真实昵称
+function dedupeById(list) {
+    const out = [];
+    for (const item of list || []) {
+        if (!item || typeof item !== "object") continue;
+        const hit = out.findIndex(e => String(e.userId) === String(item.userId));
+        if (hit < 0) { out.push(item); continue; }
+        const prev = out[hit];
+        const name = !/^账号\d+$/.test(`${prev.userName || ""}`) ? prev.userName : item.userName;
+        out[hit] = { ...prev, ...item, userName: name || item.userName };
+    }
+    return out;
+}
 
 function parseJson(text) {
     try { return JSON.parse(text); } catch (e) { return null; }
