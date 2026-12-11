@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.6.0
+歪麦霸王餐 · v2.0.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v2.0.0  2026-12-11  按新抓包重写加密层：响应双层 base64 + AES-256 字节密钥，三种响应体自动识别；抓凭证兼容 x-ios-device-id 与余额路径 uid；签到按 cps_signin 活动接口走，旧接口兜底
 v1.6.0  2026-12-11  带 token 但解不出账号的请求也建号（不再静默丢弃），签到可用；缺 uid 时跳过余额查询
 v1.5.2  2026-12-11  通知里带上脚本版本号，方便确认线上跑的是哪一版
 v1.5.1  2026-12-11  记录凭证来源域名，保存通知与自检都能看出是哪条请求抓到的
@@ -31,7 +32,7 @@ v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到
 使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
 */
 const $ = new Env("歪麦霸王餐");
-const Ver = "1.5.2";
+const Ver = "2.0.0";
 const CkName = "wmbwc_data";
 const DiagName = "wmbwc_diag";     //抓凭证诊断的节流记录
 const NotifyName = "wmbwc_notify";  //凭证通知的节流记录
@@ -47,9 +48,12 @@ const App = {
 
 //接口路径集中管理，新增任务只在这里加一项
 const Api = {
+    cpsInfo: "/bwc/waimaimt-web-bwc/activity/cps_signin/info",   //抓包实证：签到活动入口
+    cpsSign: "/bwc/waimaimt-web-bwc/activity/cps_signin/sign",   //活动领取（H5 同路径）
     signStatus: "/bwc/sign-in/status",
     signIn: "/bwc/sign-in/sign",
     earningSummary: "/bwc/waimaimt-web-bwc/user/task/earning/gold/summary",
+    userCredit: "/api/api/v2/user/userCreditScore",
     balance: userId => `/fission/account/balance/${userId}`
 };
 
@@ -89,23 +93,27 @@ class UserInfo {
         this.userId = raw.userId || "";
         this.mobile = raw.mobile || "";
         this.city = raw.city || "";
+        this.cityCode = raw.cityCode || "";
         this.userName = raw.userName || "";
         this.deviceId = raw.deviceId || uuid();
+        this.appVersion = raw.appVersion || App.version;
     }
 
-    //token 可能被刷新，头部按需生成
+    //token 可能被刷新，头部按需生成；版本、城市按抓到的实测值回放
     get headers() {
         return {
             "content-type": "application/json;charset=UTF-8",
             "accept": "*/*",
             "application": "app",
             "apiversion": "2",
-            "appversion": App.version,
+            "appversion": this.appVersion,
             "appchannel": "App Store",
             "system": "iOS",
             "x-device-type": "iOS",
             "x-device-id": this.deviceId,
-            "city": encodeURIComponent(this.city),
+            "x-ios-device-id": this.deviceId,
+            "city": encodeURIComponent(this.city || "信阳市"),
+            "city-code": this.cityCode || "411503",
             "waimai-accept-encoding": "gzip",
             "token": this.token
         };
@@ -119,20 +127,39 @@ class UserInfo {
         return res;
     }
 
-    async signStatus() {
-        const res = await this.call(Api.signStatus);
-        return res?.data || {};
+    //试一下，失败不当成错误，交给下一档接口
+    async maybe(path, payload = {}) {
+        try { return await this.call(path, payload); } catch (e) { debugLog(path.split("/").pop(), `${e?.message || e}`); return null; }
     }
 
+    //签到：先看 cps 签到活动，活动没开就如实说明，旧签到接口留着兜底
     async sign() {
-        const before = await this.signStatus();
-        if (before.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${before.cumulativeDays ?? 0} 天`;
+        const cps = await this.maybe(Api.cpsInfo);
+        const info = cps?.data;
+
+        if (info && info.show === false) {
+            const old = await this.maybe(Api.signStatus);
+            if (old?.data?.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${old.data.cumulativeDays ?? 0} 天`;
+            return "今日没有可参与的签到活动";
+        }
+
+        if (info && (info.signed === true || info.todaySigned === true)) {
+            return `✨ 今日已签到${info.continuousDays ? ` ｜ 连续 ${info.continuousDays} 天` : ""}`;
+        }
+
+        if (info) {
+            const got = await this.maybe(Api.cpsSign);
+            if (got?.code === 200) return `✅ 签到成功${got.data?.rewardDesc ? ` ｜ ${got.data.rewardDesc}` : ""}`;
+        }
+
+        const before = await this.maybe(Api.signStatus);
+        if (before?.data?.isSignedInToday) return `✨ 今日已签到 ｜ 连续 ${before.data.cumulativeDays ?? 0} 天`;
 
         const res = await this.call(Api.signIn);
-        const after = await this.signStatus();
-        const days = after.cumulativeDays ?? before.cumulativeDays ?? 0;
+        const after = await this.maybe(Api.signStatus);
+        const days = after?.data?.cumulativeDays ?? before?.data?.cumulativeDays ?? 0;
         const exp = res?.data?.expGained;
-        return `✅ 签到成功${exp ? ` +${exp} 经验` : ""} ｜ 连续 ${days} 天`;
+        return `✅ 签到成功${exp ? ` +${exp} 经验` : ""}${days ? ` ｜ 连续 ${days} 天` : ""}`;
     }
 
     //签到结果 + 金币 + 余额，一个账号一段
@@ -159,23 +186,37 @@ class UserInfo {
         }
     }
 
-    //余额走明文接口
+    //余额走明文接口，data 是 H5 密钥加密的字符串
     async balance() {
         const res = await rawRequest({
             url: App.baseV1 + Api.balance(this.userId),
-            headers: { "application": "app", "accept": "*/*", "token": this.token }
+            headers: {
+                "application": "app",
+                "accept": "*/*",
+                "system": "iOS",
+                "appversion": this.appVersion,
+                "apiversion": "2",
+                "city": encodeURIComponent(this.city || "信阳市"),
+                "city-code": this.cityCode || "411503",
+                "token": this.token
+            }
         });
-        return bodyObject(res.body).data || {};
+        let data = bodyObject(res.body).data;
+        if (typeof data === "string") {
+            try { data = parseJson(Aes.decrypt(data, App.h5Key)); } catch (e) { data = null; }
+        }
+        return data || {};
     }
 }
 
 /* ------------------------------ 请求层 ------------------------------ */
 
-//加密接口：AES 加密请求体，RSA 包裹 AES 密钥，响应按返回头里的密钥解开
+//加密接口：AES-256 加密请求体，RSA 公钥包裹 AES 密钥，响应用私钥解出密钥再解正文
 async function callEncrypted(path, payload, headers) {
-    const key = randStr(32);
+    const key = randStr(32);                                            //32 位 ASCII 即 AES-256 密钥
     const wrap = B64.encode(Rsa.encrypt(Text.utf8(B64.encode(Text.utf8(key))), "pub"));
-    const body = B64.encode(Aes.encrypt(Text.utf8(JSON.stringify(payload)), key));
+    const cipher = Aes.encrypt(Text.utf8(JSON.stringify(payload)), key);
+    const body = B64.encode(Text.utf8(B64.encode(cipher)));             //抓包实测：请求体是 base64(base64(密文))
 
     const res = await rawRequest({
         method: "POST",
@@ -184,16 +225,42 @@ async function callEncrypted(path, payload, headers) {
         body
     });
 
-    const text = responseText(res);
-    const parsed = parseJson(text);
-    const respKey = res.headers["encrypt-key"];
-    if (!respKey) return unwrap(parsed ?? text);
+    debugLog(path.split("/").pop(), res.status);
+    return parseBody(responseText(res), res.headers["encrypt-key"]);
+}
 
-    const decKey = Text.fromUtf8(Rsa.decrypt(B64.decode(respKey), "pri"));
-    const aesKey = Text.fromUtf8(B64.decode(decKey));
-    if (parsed && typeof parsed.data === "string") parsed.data = unwrap(Aes.decrypt(parsed.data, aesKey));
-    else return unwrap(parseJson(Aes.decrypt(text, aesKey)));
-    return unwrap(parsed);
+//响应体有三种形态：明文 JSON、base64(JSON)、base64(base64(AES-256-ECB 密文))
+function parseBody(text, respKey) {
+    const raw = `${text ?? ""}`.trim();
+    if (!raw) return null;
+
+    const plain = parseJson(raw);
+    if (plain) return plain;
+
+    let bytes = B64.decode(raw);
+    const inner = asciiOf(bytes);
+    if (inner && /^[A-Za-z0-9+/=\s]+$/.test(inner) && inner.replace(/\s/g, "").length % 4 === 0) {
+        const second = parseJson(inner);
+        if (second) return second;                  //第二层就是 JSON，只是套了一层 base64
+        bytes = B64.decode(inner);                  //第二层也是密文
+    }
+
+    if (!respKey) return parseJson(Text.fromUtf8(bytes));
+
+    //响应密钥：RSA 私钥解出 base64 文本 → 再 base64 解码得 32 字节原始密钥
+    const keyBytes = B64.decode(Text.fromUtf8(Rsa.decrypt(B64.decode(respKey.trim()), "pri")));
+    return parseJson(Aes.decrypt(bytes, keyBytes));
+}
+
+//字节数组全落在 ASCII 可见范围才当作文本返回，否则给 null
+function asciiOf(bytes) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i++) {
+        const c = bytes[i];
+        if (c !== 9 && c !== 10 && c !== 13 && (c < 32 || c > 126)) return null;
+        s += String.fromCharCode(c);
+    }
+    return s;
 }
 
 function rawRequest({ method = "GET", url, headers = {}, body }) {
@@ -267,7 +334,12 @@ const B64 = {
     }
 };
 
-//AES-ECB + PKCS7，密钥 16/32 字节都支持
+//密钥统一成字节：字符串走 UTF-8，Uint8Array 直接使用
+function keyBytesOf(key) {
+    return typeof key === "string" ? Text.utf8(key) : key;
+}
+
+//AES-ECB + PKCS7，密钥 16/24/32 字节都支持；字符串按 UTF-8 编码，字节串直接用
 const Aes = (() => {
     const SBOX = new Uint8Array(256), RSBOX = new Uint8Array(256), GEXP = new Uint8Array(512), GLOG = new Uint8Array(256);
     const XTime = a => ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff;
@@ -348,7 +420,7 @@ const Aes = (() => {
 
     return {
         encrypt(plain, keyStr) {
-            const ks = schedule(Text.utf8(keyStr));
+            const ks = schedule(keyBytesOf(keyStr));
             const pad = 16 - (plain.length % 16);
             const buf = new Uint8Array(plain.length + pad);
             buf.set(plain);
@@ -358,7 +430,7 @@ const Aes = (() => {
         },
         decrypt(cipher, keyStr) {
             const raw = typeof cipher === "string" ? B64.decode(cipher.trim()) : cipher;
-            const ks = schedule(Text.utf8(keyStr));
+            const ks = schedule(keyBytesOf(keyStr));
             const buf = new Uint8Array(raw);
             for (let i = 0; i < buf.length; i += 16) decBlock(buf.subarray(i, i + 16), ks);
             let len = buf.length;
@@ -508,6 +580,13 @@ function cleanToken(v) {
     return `${v || ""}`.replace(/^Bearer\s+/i, "").trim();
 }
 
+//余额接口把 userId 拼在路径里，是最稳的 uid 来源
+function uidFromUrl(url) {
+    const m = /\/fission\/account\/balance\/([^\/?#]+)/i.exec(`${url || ""}`);
+    if (!m) return "";
+    try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+}
+
 function pickToken(header, url, params) {
     for (const k of TokenKeys) {
         const t = cleanToken(header[k]);
@@ -566,6 +645,8 @@ async function saveCredential() {
     const header = lowerKeys(req.headers || {});
     let params = {};
     try { params = parseJson(Aes.decrypt(bodyObject(req.body).json || "", App.h5Key)) || {}; } catch (e) { params = {}; }
+    //登录请求体里的 equipmentId 就是设备号，比请求头更可靠
+    if (!header["x-device-id"] && params.equipmentId) header["x-device-id"] = `${params.equipmentId}`;
 
     const token = pickToken(header, url, params);
     if (!token) {
@@ -576,15 +657,16 @@ async function saveCredential() {
     //H5 的 cookie 凭证优先级低于 App 接口，已有账号就不再重复写入
     if (/^https?:\/\/wmh5\./i.test(url) && ctx.saved.length) return;
 
-    const uid = String(params.userId || "");
+    //uid 三处兜底：v1 请求体解密 → 余额接口 URL 路径 → 登录请求体
+    const uid = String(params.userId || uidFromUrl(url) || "");
     const phone = params.phoneNumber ? String(params.phoneNumber) : "";
 
     //并发请求可能各自读到旧数据，保存前重新读一次，尽量不互相覆盖
     ctx.saved = dedupeById(freshSaved());
 
-    //带 token 就能签到；解不出手机号/uid 的先存成待补全记录，后续抓到完整信息会自动补齐
-    const weak = !(phone || /^\d{5,}$/.test(uid));
-    const devId = `${header["x-device-id"] || ""}`;
+    //带 token 就能签到；uid 形如 20230721041426-a387766ddc_user，够长才算完整凭证
+    const weak = !(phone || /^[0-9A-Za-z][0-9A-Za-z\-_]{7,}$/.test(uid));
+    const devId = `${header["x-device-id"] || header["x-ios-device-id"] || ""}`;
 
     //认领顺序：uid → token → 手机号 → 同设备的待补全记录，不再用「只有一个账号」兜底
     const byId = uid ? ctx.saved.find(e => String(e.userId || "") === uid) : null;
@@ -599,7 +681,9 @@ async function saveCredential() {
     const next = old ? { ...old } : {};
     next.token = token;
     next.src = (/^https?:\/\/([^\/?#]+)/i.exec(url) || [])[1] || next.src || "";
-    next.deviceId = header["x-device-id"] || next.deviceId || uuid();
+    next.deviceId = devId || next.deviceId || uuid();
+    next.appVersion = header["appversion"] || next.appVersion || App.version;
+    next.cityCode = header["city-code"] || next.cityCode || "";
     if (uid && !(/^\d+$/.test(`${next.userId || ""}`) && !/^\d+$/.test(uid))) next.userId = uid;
     const city = params.city || decodeURIComponent(header["city"] || "") || next.city || "信阳市";
     next.city = city;

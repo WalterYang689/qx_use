@@ -115,7 +115,8 @@ class UserInfo {
 async function callEncrypted(path, payload, headers) {
     const key = randStr(32);
     const wrap = B64.encode(Rsa.encrypt(Text.utf8(B64.encode(Text.utf8(key))), "pub"));
-    const body = B64.encode(Aes.encrypt(Text.utf8(JSON.stringify(payload)), key));
+    const cipher = Aes.encrypt(Text.utf8(JSON.stringify(payload)), key);
+    const body = B64.encode(Text.utf8(B64.encode(cipher)));   //抓包实测：base64(base64(密文))
 
     const res = await rawRequest({
         method: "POST",
@@ -125,15 +126,17 @@ async function callEncrypted(path, payload, headers) {
     });
 
     const text = responseText(res);
-    const parsed = parseJson(text);
     const respKey = res.headers["encrypt-key"];
-    if (!respKey) return unwrap(parsed ?? text);
+    if (!respKey) return unwrap(parseJson(text) ?? text);
 
-    const decKey = Text.fromUtf8(Rsa.decrypt(B64.decode(respKey), "pri"));
-    const aesKey = Text.fromUtf8(B64.decode(decKey));
-    if (parsed && typeof parsed.data === "string") parsed.data = unwrap(Aes.decrypt(peelB64(parsed.data), aesKey));
-    else return unwrap(parseJson(Aes.decrypt(peelB64(text), aesKey)));
-    return unwrap(parsed);
+    //响应密钥要按原始字节用，转成字符串再编码会破坏 32 字节密钥
+    const keyBytes = B64.decode(Text.fromUtf8(Rsa.decrypt(B64.decode(respKey), "pri")));
+    const parsed = parseJson(text);
+    if (parsed && typeof parsed.data === "string") {
+        parsed.data = unwrap(parseJson(Aes.decrypt(peelB64(parsed.data), keyBytes)));
+        return unwrap(parsed);
+    }
+    return unwrap(parseJson(Aes.decrypt(peelB64(text), keyBytes)));
 }
 
 function rawRequest({ method = "GET", url, headers = {}, body }) {
@@ -318,7 +321,7 @@ const Aes = (() => {
 
     return {
         encrypt(plain, keyStr) {
-            const ks = schedule(Text.utf8(keyStr));
+            const ks = schedule(typeof keyStr === "string" ? Text.utf8(keyStr) : keyStr);
             const pad = 16 - (plain.length % 16);
             const buf = new Uint8Array(plain.length + pad);
             buf.set(plain);
@@ -328,7 +331,7 @@ const Aes = (() => {
         },
         decrypt(cipher, keyStr) {
             const raw = typeof cipher === "string" ? B64.decode(cipher.trim()) : cipher;
-            const ks = schedule(Text.utf8(keyStr));
+            const ks = schedule(typeof keyStr === "string" ? Text.utf8(keyStr) : keyStr);
             const buf = new Uint8Array(raw);
             for (let i = 0; i < buf.length; i += 16) decBlock(buf.subarray(i, i + 16), ks);
             let len = buf.length;
