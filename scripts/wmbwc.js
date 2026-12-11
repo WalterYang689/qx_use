@@ -1,10 +1,11 @@
 /*
-歪麦霸王餐 · v1.0.0
+歪麦霸王餐 · v1.1.1
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
-v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币/余额通知
+v1.1.1  2026-12-11  通知标识改用内部数字账号（脱敏），不再展示 fission 长 uid；补 response 规则取账号信息；金币接口对齐抓包 gold/summary
+v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币通知
 
 使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
 */
@@ -16,7 +17,6 @@ $.succCount = 0;
 $.is_debug = ($.isNode() ? process.env.IS_DEDUG : $.getdata('is_debug')) || 'false';
 
 const ApiBase = "https://wmapp-api-v2.waimaimingtang.com/api";
-const OldBase = "https://wmapp-api.waimaimingtang.com";
 const H5Key = "jnd674751fh6fkgu";
 const AppVersion = "1.1.223";
 let Keys = null;
@@ -30,7 +30,7 @@ async function main() {
             await user.account(signLine);
             $.succCount++;
         } catch (e) {
-            DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
+            DoubleLog(`⛔️ [${accountName(user)}] ${e.message || e}`);
         }
     }
     $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
@@ -43,8 +43,10 @@ class UserInfo {
         this.index = ++$.userIdx;
         this.token = user.token || "";
         this.userId = user.userId || "";
+        this.innerUid = `${user.innerUid || ""}`;
+        this.mobile = `${user.mobile || ""}`;
+        this.openid = `${user.openid || ""}`;
         this.city = user.city || "信阳市";
-        this.userName = user.userName || `账号${this.index}`;
         this.deviceId = user.deviceId || uuid();
         this.headers = {
             'content-type': `application/json;charset=UTF-8`,
@@ -63,7 +65,7 @@ class UserInfo {
         this.fetch = async (path, body = {}) => {
             const res = await EncryptedCall(path, body, this.headers);
             debug({ code: res?.code, msg: res?.msg }, path.substring(path.lastIndexOf('/') + 1));
-            if (res?.code && res.code != 200) throw new Error(res?.msg || `接口没有返回内容，稍后再试`);
+            if (res?.code != 200) throw new Error(res?.msg || `接口没有返回内容，稍后再试`);
             return res;
         }
     }
@@ -82,23 +84,15 @@ class UserInfo {
         const exp = res?.data?.expGained;
         return `✅ 签到成功${exp ? ` +${exp} 经验` : ""} ｜ 连续 ${days} 天`;
     }
-    //金币与账户信息（签到后输出，一个账号一段）
+    //金币（签到后输出，一个账号一段）
     async account(signLine) {
-        const [earn, balance] = [await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/home`), await this.balance()];
+        const earn = await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/gold/summary`);
         const d = earn?.data || {};
 
-        DoubleLog(`[${this.userName}] ${signLine}`);
-        DoubleLog(`金币 ${num(d.goldIncome)} ｜ 待领 ${num(d.pendingGoldAmount)}`);
+        DoubleLog(`[${accountName(this)}] ${signLine}`);
+        DoubleLog(`金币 ${num(d.availableGold)} ｜ 起兑 ${num(d.minimumExchangeNum)}`);
         const task = signTaskLine(d);
         if (task) DoubleLog(task);
-        DoubleLog(`账户余额 ${num(balance?.accountBalance)} ｜ 总余额 ${num(balance?.totalBalance)} ｜ 已提现 ${balance?.withdrawCount ?? 0} 次`);
-    }
-    //账户余额（明文接口）
-    async balance() {
-        const url = `${OldBase}/fission/account/balance/${this.userId}`;
-        const res = await RawRequest({ url, headers: { 'application': `app`, 'token': this.token, 'accept': `*/*` } });
-        const data = $.toObj(RawBody(res)) || {};
-        return data?.data || {};
     }
 }
 
@@ -395,31 +389,70 @@ function sendMsg(msg) {
 
 /* ------------------------------ 抓凭证 ------------------------------ */
 async function getCookie() {
-    if (typeof $request !== "undefined" && $request.method === 'OPTIONS') return;
-    const header = ObjectKeys2LowerCase(typeof $request !== "undefined" ? $request.headers : {}) ?? {};
-    if (!header["token"]) throw new Error("这次没拿到凭证，进「我的」页面再刷一次");
+    const req = typeof $request !== "undefined" ? $request : {};
+    const res = typeof $response !== "undefined" ? $response : {};
+    const method = `${req.method || "GET"}`.toUpperCase();
+    if (method === "OPTIONS") return;
 
-    const reqBody = BodyObj($request?.body);
+    const header = ObjectKeys2LowerCase(req.headers || {}) ?? {};
+    const token = header["token"];
+    if (!token) return;   //请求头没带 token 就是没登录，等下一次
+
+    const reqBody = BodyObj(req.body);
     const params = $.toObj(AesDecrypt(reqBody.json || "", H5Key)) || {};
-    const resBody = BodyObj(typeof $response !== "undefined" ? $response?.body : "");
+    const resBody = BodyObj(res.body);
     const info = $.toObj(AesDecrypt(resBody.data || "", H5Key)) || {};
 
-    const newData = {
-        "userId": params.userId || "",
-        "token": header["token"],
-        "city": params.city || "信阳市",
-        "userName": (`${info?.nickName || ""}`.trim()) || info?.phoneNumber || `账号${userCookie.length + 1}`,
-        "deviceId": header["x-device-id"] || uuid()
-    };
-    if (!newData.userId) throw new Error("凭证里没读到账号，进「我的」页面再刷一次");
+    const fissionUid = `${params.userId || ""}`;
+    const innerUid = `${info.uid || ""}`;
+    const phone = `${info.phoneNumber || info.meituanAccount || ""}`;
+    const openid = `${info.openid || ""}`;
 
-    const index = userCookie.findIndex(e => e.userId == newData.userId);
-    const isUpdate = index >= 0;
-    isUpdate ? userCookie[index] = newData : userCookie.push(newData);
+    //认领顺序：token → fissionUid → innerUid
+    let index = userCookie.findIndex(e => e.token === token);
+    if (index < 0 && fissionUid) index = userCookie.findIndex(e => `${e.userId || ""}` === fissionUid);
+    if (index < 0 && innerUid) index = userCookie.findIndex(e => `${e.innerUid || ""}` === innerUid);
 
+    const old = index >= 0 ? userCookie[index] : null;
+    const next = old ? { ...old } : {};
+    next.token = token;
+    if (fissionUid) next.userId = fissionUid;
+    if (innerUid) next.innerUid = innerUid;
+    if (phone) next.mobile = phone;
+    if (openid) next.openid = openid;
+    next.city = params.city || next.city || "信阳市";
+    next.deviceId = header["x-device-id"] || next.deviceId || uuid();
+    next.userName = info.nickName ? `${info.nickName}`.trim() : (next.userName || "");
+
+    index >= 0 ? userCookie[index] = next : userCookie.push(next);
     $.setjson(userCookie, ckName);
-    const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");
-    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+
+    if (old) return;   //token 刷新、补全账号字段都静默保存，不重复通知
+
+    const tip = [
+        `账号 ${accountName(next)}`,
+        userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "",
+        "可关闭「获取CK」"
+    ].filter(Boolean).join(" ｜ ");
+    $.msg($.name, "✅ 凭证已保存", tip);
+}
+
+//通知标识：内部数字账号脱敏（2025****9853），无则手机号脱敏，再退 openid 尾段；fission 长 uid 不展示
+function accountName(u) {
+    if (u.innerUid) return maskNum(u.innerUid);
+    if (u.mobile) return maskPhone(u.mobile);
+    if (u.openid) return `${u.openid.slice(0, 3)}…${u.openid.slice(-4)}`;
+    return `账号${u.index || 1}`;
+}
+
+function maskNum(s) {
+    s = `${s || ""}`;
+    return s.length <= 8 ? s : `${s.slice(0, 4)}****${s.slice(-4)}`;
+}
+
+function maskPhone(phone) {
+    const s = `${phone || ""}`;
+    return /^\d{11}$/.test(s) ? `${s.slice(0, 3)}****${s.slice(7)}` : s;
 }
 
 //请求/响应体可能是明文 JSON，也可能是 base64 后的 JSON

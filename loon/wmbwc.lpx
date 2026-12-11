@@ -5,14 +5,14 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-11
-#!version= 1.1.0
+#!version= 1.1.1
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 #
 # 更新说明
-# 1.1.0  2026-12-11  脚本改为本仓库自维护，签到与金币/余额通知按抓包重写
-# 1.0.1  2026-12-10  精简插件描述
+# 1.1.1  2026-12-11  通知标识改用内部数字账号脱敏；补 response 规则取账号信息；金币接口对齐 gold/summary
+# 1.1.0  2026-12-11  脚本改为本仓库自维护，签到与金币通知按抓包重写
 # 1.0.0  2026-12-10  统一头部写法，脚本仍指向原作者 gist
 
 [Argument]
@@ -26,10 +26,13 @@ cron_time = input,"20 9 * * *",tag=签到时间,desc=五段 cron 表达式，默
 [Script]
 
 # 抓取账号：打开 App →「我的」页面，抓完可把「获取CK」关掉
-request if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/user\/api_user_info_one/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
+request if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/user\/api_user_info_one/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js?v=1.1.1") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
+
+# 响应阶段补取内部账号 id、手机号、openid
+response if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/user\/api_user_info_one/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js?v=1.1.1") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
 
 # 每日自动签到
-cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${task_enable}, tag="歪麦签到", timeout=300
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js?v=1.1.1") with enable=${task_enable}, tag="歪麦签到", timeout=300
 
 [MITM]
 
