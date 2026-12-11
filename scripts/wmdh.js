@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.0.0
+歪麦霸王餐兑换 · v1.1.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.1.0  2026-12-11  兑换接口对齐 v2 RSA+AES 加密层，修复响应解密 padding 报错；口令、城市取凭证不写死
 v1.0.0  2026-12-11  从签到脚本拆出的周三口令兑换，复用 wmbwc_data 凭证
 
 使用说明：凭证由歪麦插件「获取CK」保存；兑换口令在插件「兑换口令」项填写，口令变化时更新
@@ -14,16 +15,19 @@ const CkName = "wmbwc_data";
 /* ------------------------------ 常量 ------------------------------ */
 
 const App = {
-    version: "1.1.223",
-    h5Key: "jnd674751fh6fkgu",                             //H5 固定 AES 密钥（响应解密 / 请求体）
-    signKey: "asdf545asdf4545d",                            //兑换接口签名密钥
-    exchangeBase: "https://fz-merchant.waimaimingtang.com/api", //兑换口令接口
-    exchangeServiceNo: "api_exchange_code"
+    version: "1.1.175",
+    baseV2: "https://wmapp-api-v2.waimaimingtang.com/api" //加密接口
 };
 
 const Api = {
-    exchangeCode: "/api/v2/user/api_exchange_code"
+    exchange: "/bwc/waimaimt-web-bwc/exchangeActivity/exchange"
 };
+
+//App 客户端内置的一对 RSA 密钥：请求密钥用公钥包裹，响应密钥用私钥解开
+const RSA_PUB = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDc1awKURsvACHORUhbbrebf3xuSy2v2DLO0wUP3Wh9ehWdrq2B3TiwHJpvl7jP2VZNvPjdjFLQ8J+X3KcqierF8RinhfPEhYDWF91BqExMKzg7BJJC+IOiW8OFFKrWRGudWzC9N2Dtm6/WvAyCnB0apEdN385qExv6nXzoVnEuAQIDAQAB";
+const RSA_PRI = "MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAJcDOP6tHa3CyPBkOSs18kKdvwvQ3yniGOrXOiBx4gojn7skzjJZqLlECI7bIXLElADQm82saferyHZegxYdxIKnOM4H0ECH6BmuXlhY7Q6LA85wFAttIYpbJUKfPYQI8Wuz/wm4KurZY1IibemKGzaOeSHhseeSBgno2eNSbXzjAgMBAAECgYAsazE/kBIzwyCxvPkn4aVRvO6t/hE2U5/6q7YYRwcy7kmUlX3lR4Qegol147TR+kqCdtntRHKi/C9pyeELB1R+mf9r34/yZnz8DjQHo7/UmZq3Fqew9p5FtmZq2d+EDWcwhfm8B3NJdBPtNAcuq4PcxzPYcICoW/2xW1M5pWbV4QJBAM4U5SQtOIW+6UXTi75djP9qIqy1WcuFmbugmLRodogkn5MTKph0S6cFoRdR9SCofzQp0jHYuro7PkVr8Wgj3zECQQC7l4BPD88SK+rl4N6WgP/i3AW0RfwWq3yL3Kren3teyVh0+xcp0Lfuw+5fEvEK9AwGkhaXW8zAw4o4c2PjxiBTAkEAkjkHQT0I3vVQBWiNvhwY4F3Jjqv6s8rvAs93qoJ4oC8EPtIZpiTWTQNUgvx3Jp4H69ZEu3OhQmSo0Y8+sfrJ8QJAGe4oM0WJJwbhEmOSARXVySMGutONtAiCT8bx65H5+LE2Q/1NR19tfViiA4xXu17epq3c55Et7VtaKNFydlK1twJBAIFWaFIv0VvQaYv8ykYcb3RDtFKMehhSZ7tGe4WJ1lSGtA9J6f7ZEAOKH3SbOYfRvfT+7pSrQYdYBJvp+SxvSUg=";
+
+const DEFAULT_CODE = "歪麦周三霸王日";
 
 /* ------------------------------ 运行态 ------------------------------ */
 
@@ -62,24 +66,68 @@ class UserInfo {
         this.deviceId = raw.deviceId || uuid();
     }
 
-    //周三口令兑换（固定 AES 接口）
+    get headers() {
+        return {
+            "content-type": "application/json;charset=UTF-8",
+            "accept": "*/*",
+            "application": "app",
+            "apiversion": "1",
+            "appversion": App.version,
+            "system": "iOS",
+            "x-device-type": "iOS",
+            "x-device-id": this.deviceId,
+            "city": encodeURIComponent(this.city),
+            "waimai-accept-encoding": "gzip",
+            "token": this.token
+        };
+    }
+
+    //统一走加密接口，业务码异常直接抛错
+    async call(path, payload = {}) {
+        const res = await callEncrypted(path, payload, this.headers);
+        debugLog(path.split("/").pop(), { code: res?.code, msg: res?.msg });
+        if (res?.code && res.code !== 200) throw new Error(res?.msg || "兑换失败，稍后再试");
+        return res;
+    }
+
     async exchange() {
         const argCode = (typeof $argument !== "undefined" && $argument?.exchange_code) || "";
-        const code = (`${argCode}` || $.getdata("exchange_code") || "").trim() || "歪麦周三霸王日";
-        const plain = {
-            applicationType: "app",
+        const code = (`${argCode}` || "").trim() || DEFAULT_CODE;
+        const res = await this.call(Api.exchange, {
             exchangeCode: code,
-            serviceNoStr: App.exchangeServiceNo,
+            serviceNoStr: "api_exchange_code",
             city: this.city
-        };
-        const res = await exchangeRequest(this, plain);
-        const obj = parseJson(res.body) || {};
-        if (obj.code === 1) return exchangeRewardLine(unwrapExchangeData(obj.data));
-        throw new Error(obj.message || obj.msg || "兑换失败");
+        });
+        return exchangeRewardLine(normalizeData(res?.data));
     }
 }
 
 /* ------------------------------ 请求层 ------------------------------ */
+
+//加密接口：AES 加密请求体，RSA 包裹 AES 密钥，响应按返回头里的密钥解开
+async function callEncrypted(path, payload, headers) {
+    const key = randStr(32);
+    const wrap = B64.encode(Rsa.encrypt(Text.utf8(B64.encode(Text.utf8(key))), "pub"));
+    const body = B64.encode(Aes.encrypt(Text.utf8(JSON.stringify(payload)), key));
+
+    const res = await rawRequest({
+        method: "POST",
+        url: App.baseV2 + path,
+        headers: { ...headers, "encrypt-key": wrap },
+        body
+    });
+
+    const text = responseText(res);
+    const parsed = parseJson(text);
+    const respKey = res.headers["encrypt-key"];
+    if (!respKey) return unwrap(parsed ?? text);
+
+    const decKey = Text.fromUtf8(Rsa.decrypt(B64.decode(respKey), "pri"));
+    const aesKey = Text.fromUtf8(B64.decode(decKey));
+    if (parsed && typeof parsed.data === "string") parsed.data = unwrap(Aes.decrypt(peelB64(parsed.data), aesKey));
+    else return unwrap(parseJson(Aes.decrypt(peelB64(text), aesKey)));
+    return unwrap(parsed);
+}
 
 function rawRequest({ method = "GET", url, headers = {}, body }) {
     return new Promise((resolve, reject) => {
@@ -95,36 +143,45 @@ function rawRequest({ method = "GET", url, headers = {}, body }) {
     });
 }
 
-//兑换口令接口：固定 AES 加密请求体，sign = AES(timestamp+nonce)
-async function exchangeRequest(user, plain) {
-    const nonce = randNum(16);
-    const timestamp = Date.now() + "";
-    const sign = B64.encode(Aes.encrypt(Text.utf8(timestamp + nonce), App.signKey));
-    const body = { json: B64.encode(Aes.encrypt(Text.utf8(JSON.stringify(plain)), App.h5Key)) };
-    return rawRequest({
-        method: "POST",
-        url: App.exchangeBase + Api.exchangeCode,
-        headers: {
-            "Content-Type": "application/json",
-            "application": "app",
-            "token": user.token,
-            "nonce": nonce,
-            "timestamp": timestamp,
-            "sign": sign,
-            "appversion": App.version,
-            "Waimai-Accept-Encoding": "gzip"
-        },
-        body: JSON.stringify(body)
-    });
+function responseText(res) {
+    const body = res?.body;
+    return `${typeof body === "object" && body ? JSON.stringify(body) : body ?? ""}`.trim();
 }
 
-//兑换响应 data 可能是 AES 加密字符串，先解开再解析
-function unwrapExchangeData(data) {
-    if (typeof data === "string" && data) {
-        const dec = Aes.decrypt(data, App.h5Key);
-        return parseJson(dec) || { raw: dec };
+//响应体可能是双层 base64：先剥一层再交给 AES
+function peelB64(text) {
+    let t = `${text ?? ""}`.trim();
+    if (!t || !/^[A-Za-z0-9+/=\s]+$/.test(t)) return t;
+    try {
+        const inner = Text.fromUtf8(B64.decode(t));
+        if (/^[A-Za-z0-9+/=]+$/.test(inner) && inner.length % 4 === 0) return inner;
+    } catch (e) { }
+    return t;
+}
+
+//接口有的包两层 JSON 字符串，逐层解开
+function unwrap(value) {
+    let cur = value;
+    for (let i = 0; i < 3 && typeof cur === "string"; i++) {
+        const next = parseJson(cur);
+        if (!next || typeof next !== "object") break;
+        cur = next;
     }
-    return data || {};
+    return cur;
+}
+
+/* ------------------------------ 奖励文案 ------------------------------ */
+
+//奖励配置可能嵌在 exchangeJsonConfig 各子对象里，统一摊平到顶层
+function normalizeData(data) {
+    if (!data || typeof data !== "object") return {};
+    const out = { ...data };
+    const cfg = data.exchangeJsonConfig || {};
+    const groups = ["exchangeOverbear", "exchangeVip", "exchangeTicket", "exchangeRedPackage"];
+    for (const g of groups) {
+        Object.assign(out, cfg[g] || {});
+    }
+    return out;
 }
 
 // exchangeType：1 会员 2 饭票 3 霸王餐 4 多返券
@@ -229,7 +286,7 @@ const Aes = (() => {
             s[i] = Mul(a0, 2) ^ Mul(a1, 3) ^ a2 ^ a3;
             s[i + 1] = a0 ^ Mul(a1, 2) ^ Mul(a2, 3) ^ a3;
             s[i + 2] = a0 ^ a1 ^ Mul(a2, 2) ^ Mul(a3, 3);
-            s[i + 3] = Mul(a0, 3) ^ a1 ^ Mul(a2, 2) ^ Mul(a3, 2);
+            s[i + 3] = Mul(a0, 3) ^ a1 ^ a2 ^ Mul(a3, 2);
         }
     }
     function invMix(s) {
@@ -275,6 +332,112 @@ const Aes = (() => {
     };
 })();
 
+//BigInt 快速幂
+const Num = {
+    fromBytes(bytes) {
+        let r = 0n;
+        for (let i = 0; i < bytes.length; i++) r = (r << 8n) | BigInt(bytes[i]);
+        return r;
+    },
+    toBytes(value, len) {
+        const out = new Uint8Array(len);
+        let v = value;
+        for (let i = len - 1; i >= 0; i--) { out[i] = Number(v & 255n); v >>= 8n; }
+        return out;
+    },
+    modPow(base, exp, mod) {
+        let r = 1n, b = base % mod, e = exp;
+        while (e > 0n) {
+            if (e & 1n) r = r * b % mod;
+            e >>= 1n;
+            b = b * b % mod;
+        }
+        return r;
+    }
+};
+
+//DER 只需要取 RSA 的几个大整数
+const Asn1 = {
+    read(buf, pos) {
+        const tag = buf[pos];
+        let len = buf[pos + 1], p = pos + 2;
+        if (len & 0x80) {
+            const n = len & 0x7f;
+            len = 0;
+            for (let i = 0; i < n; i++) len = (len << 8) | buf[p++];
+        }
+        return { tag, start: p, end: p + len };
+    },
+    ints(buf, start, end) {
+        const list = [];
+        let p = start;
+        while (p < end) {
+            const node = this.read(buf, p);
+            if (node.tag === 0x02) list.push(buf.subarray(node.start, node.end));
+            p = node.end;
+        }
+        return list;
+    },
+    //SPKI：AlgorithmIdentifier 之后是 BIT STRING 包着的 RSAPublicKey
+    publicKey(b64) {
+        const buf = B64.decode(b64);
+        const outer = this.read(buf, 0);
+        const alg = this.read(buf, outer.start);
+        const bit = this.read(buf, alg.end);
+        const inner = buf.subarray(bit.start + 1, bit.end);
+        const ints = this.ints(inner, this.read(inner, 0).start, inner.length);
+        return { n: Num.fromBytes(ints[0]), e: Num.fromBytes(ints[1]) };
+    },
+    //PKCS#8：OCTET STRING 包着的 RSAPrivateKey，n 在第 2 个、d 在第 4 个整数
+    privateKey(b64) {
+        const buf = B64.decode(b64);
+        const outer = this.read(buf, 0);
+        const ver = this.read(buf, outer.start);
+        const alg = this.read(buf, ver.end);
+        const oct = this.read(buf, alg.end);
+        const inner = buf.subarray(oct.start, oct.end);
+        const ints = this.ints(inner, this.read(inner, 0).start, inner.length);
+        return { n: Num.fromBytes(ints[1]), d: Num.fromBytes(ints[3]) };
+    }
+};
+
+const Keys = (() => {
+    const pub = Asn1.publicKey(RSA_PUB);
+    const pri = Asn1.privateKey(RSA_PRI);
+    const size = key => `${key.n.toString(16)}`.length / 2 | 0;
+    return {
+        pub: { n: pub.n, e: pub.e, size: size(pub) },
+        pri: { n: pri.n, d: pri.d, size: size(pri) }
+    };
+})();
+
+//RSA PKCS#1 v1.5
+const Rsa = {
+    encrypt(msg, which) {
+        const key = Keys[which];
+        const ps = new Uint8Array(key.size - msg.length - 3);
+        for (let i = 0; i < ps.length; i++) {
+            let v = 0;
+            while (!v) v = Math.floor(Math.random() * 255);
+            ps[i] = v;
+        }
+        const em = new Uint8Array(key.size);
+        em[1] = 2;
+        em.set(ps, 2);
+        em[2 + ps.length] = 0;
+        em.set(msg, 3 + ps.length);
+        return Num.toBytes(Num.modPow(Num.fromBytes(em), key.e, key.n), key.size);
+    },
+    //跳过 00 02 … 00 的填充，返回正文
+    decrypt(cipher, which) {
+        const key = Keys[which];
+        const em = Num.toBytes(Num.modPow(Num.fromBytes(cipher), key.d, key.n), key.size);
+        let i = 2;
+        while (i < em.length && em[i] !== 0) i++;
+        return em.subarray(i + 1);
+    }
+};
+
 /* ------------------------------ 展示 ------------------------------ */
 
 function emit(line) {
@@ -309,9 +472,10 @@ function parseJson(text) {
     try { return JSON.parse(text); } catch (e) { return null; }
 }
 
-function randNum(n) {
+function randStr(n) {
+    const table = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     let s = "";
-    for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 10);
+    for (let i = 0; i < n; i++) s += table.charAt(Math.floor(Math.random() * table.length));
     return s;
 }
 
