@@ -14,119 +14,177 @@ v1.0.0  2026-12-10  按 HAR 逆向接口，每日签到 + 会员/余额通知
 使用说明：打开 App 进「我的」页面，凭证自动存 hshtl_data，随后可关闭「获取CK」
 */
 const $ = new Env("灰太狼霸王餐");
-//notify
-const notify = $.isNode() ? require('./sendNotify') : '';
-const ckName = "hshtl_data";
-const userCookie = $.toObj($.isNode() ? process.env[ckName] : $.getdata(ckName)) || [];
-//用户多账号配置
-$.userIdx = 0, $.userList = [], $.notifyMsg = [];
-//成功个数
-$.succCount = 0;
-//debug
-$.is_debug = ($.isNode() ? process.env.IS_DEDUG : $.getdata('is_debug')) || 'false';
+const notify = $.isNode() ? require("./sendNotify") : "";
+const CkName = "hshtl_data";
 
-//------------------------------------------
-async function main() {
-    for (let user of $.userList) {
+/* ------------------------------ 常量 ------------------------------ */
+
+const App = {
+    baseUrl: "https://app.szhsbwc.top/admin.php/api",
+    ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Html5Plus/1.0 (Immersed/20) uni-app"
+};
+
+//接口路径集中管理
+const Api = {
+    signLog: month => `/User/sign_log?yearmonth=${month}`,
+    userSign: "/User/user_sign",
+    userIndex: "/User/index",
+    userTotal: "/User/get_total"
+};
+
+/* ------------------------------ 运行态 ------------------------------ */
+
+const ctx = {
+    users: [],
+    lines: [],
+    success: 0,
+    saved: parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [],
+    debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
+};
+
+/* ------------------------------ 主流程 ------------------------------ */
+
+async function run(users) {
+    for (const user of users) {
         try {
             const signLine = await user.sign();
             await user.account(signLine);
-            $.succCount++;
+            ctx.success++;
         } catch (e) {
-            DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
+            emit(`⛔️ [${user.userName}] ${e?.message || e}`);
         }
     }
-    $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
-    //notify
-    await sendMsg($.notifyMsg.join("\n"));
+    $.title = `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`;
+    await sendMsg(ctx.lines.join("\n"));
 }
 
-//用户
+/* ------------------------------ 账号 ------------------------------ */
+
 class UserInfo {
-    constructor(user) {
-        //默认属性
-        this.index = ++$.userIdx;
-        this.token = user.token || "";
-        this.userId = user.userId || "";
-        this.userName = user.userName || `账号${this.index}`;
-        this.ckStatus = true;
-        //请求封装
-        this.baseUrl = `https://app.szhsbwc.top/admin.php/api`;
-        this.headers = {
-            'content-type': `application/json; charset=utf-8`,
-            'accept': `*/*`,
-            'accept-language': `zh-CN,zh-Hans;q=0.9`,
-            'device-type': `Ios`,
-            'platform-type': `app`,
-            'user-agent': `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Html5Plus/1.0 (Immersed/20) uni-app`,
-            'token': this.token
-        };
-        this.fetch = async (o) => {
-            try {
-                if (typeof o === 'string') o = { url: o };
-                if (o?.url?.startsWith("/")) o.url = this.baseUrl + o.url
-                if (o.body && typeof o.body !== 'string') o.body = Base64.encode($.toStr(o.body))
-                const res = await Request({ ...o, headers: o.headers || this.headers, url: o.url, dataType: "json" })
-                const data = Decode(res)
-                debug(data, o?.url?.substring(o?.url?.lastIndexOf('/') + 1));
-                if (data?.code == 401) throw new Error(data?.msg || `登录状态已失效，重新抓一次凭证`);
-                return data;
-            } catch (e) {
-                this.ckStatus = false;
-                throw e;
-            }
-        }
+    constructor(raw, index) {
+        this.token = raw.token || "";
+        this.userId = raw.userId || "";
+        this.userName = raw.userName || `账号${index}`;
     }
-    //查询签到状态
+
+    get headers() {
+        return {
+            "content-type": "application/json; charset=utf-8",
+            "accept": "*/*",
+            "accept-language": "zh-CN,zh-Hans;q=0.9",
+            "device-type": "Ios",
+            "platform-type": "app",
+            "user-agent": App.ua,
+            "token": this.token
+        };
+    }
+
+    //统一出入口：非字符串 body 先 base64 再发，响应统一解码
+    async call({ path, method = "GET", body }) {
+        const opt = {
+            url: path.startsWith("/") ? App.baseUrl + path : path,
+            method,
+            headers: this.headers
+        };
+        if (body !== undefined) opt.body = typeof body === "string" ? body : Base64.encode($.toStr(body));
+
+        const res = await request(opt);
+        const data = decode(res.body);
+        debugLog(path.split("/").pop(), data);
+        if (data?.code === 401) throw new Error(data?.msg || "登录状态已失效，重新抓一次凭证");
+        return data;
+    }
+
     async signLog() {
-        const res = await this.fetch(`/User/sign_log?yearmonth=${yearMonth()}`);
-        if (res?.code != 200) throw new Error(res?.msg || `签到状态没查到，稍后再试`);
+        const res = await this.call({ path: Api.signLog(yearMonth()) });
+        if (res?.code !== 200) throw new Error(res?.msg || "签到状态没查到，稍后再试");
         return res?.data;
     }
-    //签到
+
     async userSign() {
-        return await this.fetch({ url: `/User/user_sign`, type: "post", dataType: "json", body: { type: 1 } });
+        return await this.call({ path: Api.userSign, method: "POST", body: { type: 1 } });
     }
-    //签到 + 结果汇总
+
     async sign() {
         const st = await this.signLog();
         if (String(st?.today) === "1") return `✨ 今日已签到，连续 ${st?.signnum ?? 0} 天`;
+
         const res = await this.userSign();
-        if (res?.code == 200) return `✅ 签到成功，连续 ${res?.data?.mum ?? st?.signnum ?? 0} 天`;
-        if (`${res?.msg}`.indexOf("已签到") >= 0) return `✨ 今日已签到，连续 ${st?.signnum ?? 0} 天`;
-        throw new Error(res?.msg || `签到没成功，稍后再试`);
+        if (res?.code === 200) return `✅ 签到成功，连续 ${res?.data?.mum ?? st?.signnum ?? 0} 天`;
+        if (`${res?.msg}`.includes("已签到")) return `✨ 今日已签到，连续 ${st?.signnum ?? 0} 天`;
+        throw new Error(res?.msg || "签到没成功，稍后再试");
     }
-    //会员与账户信息（签到后输出，一个账号一段）
+
+    //签到结果 + 会员 + 余额，一个账号一段
     async account(signLine) {
-        const [info, total] = [await this.fetch(`/User/index`), await this.fetch({ url: `/User/get_total`, type: "post", dataType: "json", body: {} })];
+        const [info, total] = await Promise.all([
+            this.call({ path: Api.userIndex }),
+            this.call({ path: Api.userTotal, method: "POST", body: {} })
+        ]);
         const d = info?.data || {}, t = total?.data || {};
-        if ($.is_debug === "true") debug(d, "User/index"), debug(t, "User/get_total");
+        debugLog("User/index", d);
+        debugLog("User/get_total", t);
 
         const balance = num(d.balance ?? t.balance);
-        // App「我的」页里「余额」和「可提现」两个卡片都取 balance（t.withdra = e.data.balance）
+        //「余额」和「可提现」两个卡片都取 balance（App 里 t.withdra = data.balance）
         const cash = pick([num(t.withdra), num(t.withdrawable), num(d.withdrawable), num(d.can_withdraw), num(t.can_withdraw), balance]);
         const profit = num(pick([t.total_profit, d.total_profit, d.profit]));
         const withdraw = pick([num(t.total_withdraw), num(t.total_withdra), num(t.withdraw_total), num(t.cash_total), num(d.total_withdraw), num(d.withdraw_total), num(d.withdra)]);
-        // 服务端没给累计提现时，按「累计收益 - 余额」兜底（余额即未提现部分）
+        //服务端没给累计提现时，按「累计收益 - 余额」兜底（余额即未提现部分）
         const totalWithdraw = !isNaN(withdraw) ? withdraw : (!isNaN(profit) && !isNaN(balance) ? Math.max(profit - balance, 0) : NaN);
 
-        DoubleLog(`[${this.userName}] ${signLine}`);
+        emit(`[${this.userName}] ${signLine}`);
         const vip = vipText(d);
-        if (vip) DoubleLog(vip);
-        DoubleLog(`余额 ${money(balance)} ｜ 可提现 ${money(cash)} ｜ 累计提现 ${money(totalWithdraw)}`);
+        if (vip) emit(vip);
+        emit(`余额 ${money(balance)} ｜ 可提现 ${money(cash)} ｜ 累计提现 ${money(totalWithdraw)}`);
+
         const extra = [];
         const reduce = num(pick([t.total_reduce, d.total_reduce]));
         const commission = num(pick([t.total_commission, d.total_commission]));
         if (!isNaN(reduce)) extra.push(`返现 ${money(reduce)}`);
         if (!isNaN(commission)) extra.push(`佣金 ${money(commission)}`);
         if (Number(t.red_num) > 0) extra.push(`红包 ${t.red_num} 个`);
-        DoubleLog(`累计收益 ${money(profit)}${extra.length ? `（${extra.join(" ｜ ")}）` : ""}`);
+        emit(`累计收益 ${money(profit)}${extra.length ? `（${extra.join(" ｜ ")}）` : ""}`);
     }
 }
 
-/* ------------------------------ 工具区 ------------------------------ */
+/* ------------------------------ 请求层 ------------------------------ */
 
-// 会员到期：优先用服务端给的 expire_date，否则按 expire_time 换算，同时给出剩余天数
+async function request({ url, method = "GET", headers = {}, body, timeout = 10000 }) {
+    const opt = { url, headers, timeout };
+    if (body !== undefined) opt.body = body;
+    let resp;
+    try {
+        resp = method.toUpperCase() === "POST" ? await $.http.post(opt) : await $.http.get(opt);
+    } catch (e) {
+        throw new Error(`${e}`);
+    }
+    return { status: resp?.status || resp?.statusCode || 0, headers: lowerKeys(resp?.headers), body: resp?.body ?? "" };
+}
+
+//响应体是 base64(JSON)，先按 JSON 试，再解码
+function decode(raw) {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw !== "string") return raw;
+    const text = raw.trim();
+    return parseJson(text) || parseJson(Base64.decode(text));
+}
+
+/* ------------------------------ 展示 ------------------------------ */
+
+function emit(line) {
+    const text = `${line}`.trim();
+    if (!text) return;
+    $.log(text);
+    ctx.lines.push(text);
+}
+
+async function sendMsg(body) {
+    if (!body) return;
+    $.isNode() ? await notify.sendNotify($.name, body) : $.msg($.name, $.title || "", body);
+}
+
+//会员到期：优先服务端给的 expire_date，否则按 expire_time 换算，同时给剩余天数
 function vipText(d) {
     const ts = Number(d?.expire_time) > 0 ? Number(d.expire_time) * 1000 : 0;
     const rawDate = `${d?.expire_date || ""}`.trim().replace(/(\d{2}:\d{2}):\d{2}$/, "$1");
@@ -138,33 +196,49 @@ function vipText(d) {
     return left > 0 ? `VIP 剩 ${left} 天 ｜ ${date} 到期` : `VIP 剩不到 1 天 ｜ ${date} 到期`;
 }
 
-// 依次取第一个存在的字段值
-function pick(list) {
-    for (const v of list) if (v !== undefined && v !== null && v !== "" && !(typeof v === "number" && isNaN(v))) return v;
-    return undefined;
+function debugLog(tag, payload) {
+    if (!ctx.debug) return;
+    console.log(`[调试] ${tag} ${typeof payload === "string" ? payload : $.toStr(payload) || payload}`);
 }
 
-function num(v) {
-    const n = Number(v);
-    return v === undefined || v === null || v === "" || isNaN(n) ? NaN : n;
+/* ------------------------------ 抓凭证 ------------------------------ */
+
+async function saveCredential() {
+    if (typeof $request !== "undefined" && $request.method === "OPTIONS") return;
+
+    const header = lowerKeys(typeof $request !== "undefined" ? $request.headers : {});
+    if (!header["token"]) throw new Error("这次没拿到凭证，进「我的」页面再刷一次");
+
+    const body = decode(typeof $response !== "undefined" ? $response?.body : "") || {};
+    const data = body?.data ?? {};
+    const next = {
+        userId: data?.id ?? header["token"].slice(0, 8),
+        token: header["token"],
+        userName: data?.desen_mobile || data?.mobile || `账号${ctx.saved.length + 1}`
+    };
+
+    const index = ctx.saved.findIndex(e => e.userId === next.userId);
+    const isUpdate = index >= 0;
+    isUpdate ? ctx.saved[index] = next : ctx.saved.push(next);
+    $.setjson(ctx.saved, CkName);
+
+    const tip = [
+        `账号 ${next.userName}`,
+        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
+        "可关闭「获取CK」"
+    ].filter(Boolean).join(" ｜ ");
+    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
 }
 
-function money(v) {
-    return isNaN(v) ? "0.00" : Number(v).toFixed(2);
+/* ------------------------------ 工具 ------------------------------ */
+
+function parseJson(text) {
+    try { return JSON.parse(text); } catch (e) { return null; }
 }
 
-function yearMonth() {
-    return $.time("yyyy-MM");
-}
-
-// 响应体是 base64(JSON)，先按 JSON 试，再解码
-function Decode(res) {
-    if (!res) return null;
-    if (typeof res !== "string") return res;
-    const obj = $.toObj(res);
-    if (obj) return obj;
-    const text = Base64.decode(res.trim());
-    return $.toObj(text) || null;
+function lowerKeys(obj) {
+    if (!obj) return {};
+    return Object.keys(obj).reduce((acc, k) => (acc[k.toLowerCase()] = obj[k], acc), {});
 }
 
 const Base64 = {
@@ -223,59 +297,41 @@ const Base64 = {
     }
 };
 
-// 获取Cookie
-async function getCookie() {
-    if ($request && $request.method === 'OPTIONS') return;
-    const header = ObjectKeys2LowerCase($request.headers) ?? {};
-    const body = Decode($response?.body) ?? {};
-
-    if (!header["token"]) throw new Error("这次没拿到凭证，进「我的」页面再刷一次");
-
-    const data = body?.data ?? {};
-    const newData = {
-        "userId": data?.id ?? header["token"].slice(0, 8),
-        "token": header["token"],
-        "userName": data?.desen_mobile || data?.mobile || `账号${userCookie.length + 1}`
-    }
-
-    const index = userCookie.findIndex(e => e.userId == newData.userId);
-    const isUpdate = index >= 0;
-    isUpdate ? userCookie[index] = newData : userCookie.push(newData);
-
-    $.setjson(userCookie, ckName);
-    const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");
-    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+//依次取第一个有值的字段
+function pick(list) {
+    for (const v of list) if (v !== undefined && v !== null && v !== "" && !(typeof v === "number" && isNaN(v))) return v;
+    return undefined;
 }
 
+function num(v) {
+    const n = Number(v);
+    return v === undefined || v === null || v === "" || isNaN(n) ? NaN : n;
+}
 
-//主程序执行入口
-!(async () => {
-    try {
-        if (typeof $request != "undefined") {
-            await getCookie();
-        } else {
-            await checkEnv();
-            await main();
-        }
-    } catch (e) {
-        throw e;
+function money(v) {
+    return isNaN(v) ? "0.00" : Number(v).toFixed(2);
+}
+
+function yearMonth() {
+    return $.time("yyyy-MM");
+}
+
+/* ------------------------------ 启动 ------------------------------ */
+
+(async () => {
+    if (typeof $request !== "undefined") {
+        await saveCredential();
+        return;
     }
-})()
-    .catch((e) => { $.logErr(e), $.msg($.name, `⛔️ 这次没跑通`, e.message || e) })
-    .finally(async () => {
-        $.done({ ok: 1 });
-    });
-
-/** ---------------------------------固定不动区域----------------------------------------- */async function sendMsg(a, e) { a && ($.isNode() ? await notify.sendNotify($.name, a) : $.msg($.name, $.title || "", a, e)) }
-function DoubleLog(o) { o && ($.log(`${o}`), $.notifyMsg.push(`${o}`)) };
-async function checkEnv() { try { if (!userCookie?.length) throw new Error("还没拿到凭证，打开 App 进「我的」页面抓一次"); $.log(`\n[信息] 检测到 ${userCookie?.length ?? 0} 个账号\n`), $.userList.push(...userCookie.map((o => new UserInfo(o))).filter(Boolean)) } catch (o) { throw o } }
-function debug(g, e = "debug") { "true" === $.is_debug && ($.log(`\n-----------${e}------------\n`), $.log("string" == typeof g ? g : $.toStr(g) || `debug error => t=${g}`), $.log(`\n-----------${e}------------\n`)) }
-//From xream's ObjectKeys2LowerCase
-function ObjectKeys2LowerCase(obj) { return !obj ? {} : Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.toLowerCase(), v])) };
-//From sliverkiss's Request
-async function Request(t) { "string" == typeof t && (t = { url: t }); try { if (!t?.url) throw new Error("[URL][错误] 缺少url"); let { url: o, type: e, headers: r = {}, body: s, params: a, dataType: n = "form", resultType: u = "data" } = t; const p = e ? e?.toLowerCase() : "body" in t ? "post" : "get", c = o.concat("post" === p ? "?" + $.queryStr(a) : ""), i = t.timeout ? $.isSurge() ? t.timeout / 1e3 : t.timeout : 1e4; "json" === n && (r["Content-Type"] = "application/json;charset=UTF-8"); const y = "string" == typeof s ? s : (s && "form" == n ? $.queryStr(s) : $.toStr(s)), l = { ...t, ...t?.opts ? t.opts : {}, url: c, headers: r, ..."post" === p && { body: y }, ..."get" === p && a && { params: a }, timeout: i }, m = $.http[p.toLowerCase()](l).then((t => "data" == u ? $.toObj(t.body) || t.body : $.toObj(t) || t)).catch((t => $.log(`[${p.toUpperCase()}][错误] ${t}\n`))); return Promise.race([new Promise(((t, o) => setTimeout((() => o("当前请求已超时")), i))), m]) } catch (t) { console.log(`[${p.toUpperCase()}][错误] ${t}\n`) } }
-//From chavyleung's Env.js
-// prettier-ignore
+    if (!ctx.saved?.length) throw new Error("还没拿到凭证，打开 App 进「我的」页面抓一次");
+    $.log(`\n[信息] 检测到 ${ctx.saved.length} 个账号\n`);
+    ctx.users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
+    await run(ctx.users);
+})().catch(e => {
+    $.logErr(e), $.msg($.name, "⛔️ 这次没跑通", e?.message || e);
+}).finally(async () => {
+    $.done({ ok: 1 });
+});
 function Env(name, opts) {
   class Http {
     constructor(env) {

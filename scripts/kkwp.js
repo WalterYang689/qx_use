@@ -13,111 +13,137 @@ v1.3.0  2026-12-10  通知带本次奖励、签到累计容量、网盘容量（
 参考：@許諾 https://github.com/Crack22/loon-plugins/tree/main/loon-quark
 */
 const $ = new Env("夸克网盘签到");
-//notify
-const notify = $.isNode() ? require('./sendNotify') : '';
-const ckName = "kkwp_data";
-const userCookie = dedupeList($.toObj($.isNode() ? process.env[ckName] : $.getdata(ckName)) || []);
-//用户多账号配置
-$.userIdx = 0, $.userList = [], $.notifyMsg = [];
-//成功个数
-$.succCount = 0;
-//debug
-$.is_debug = ($.isNode() ? process.env.IS_DEDUG : $.getdata('is_debug')) || 'false';
+const notify = $.isNode() ? require("./sendNotify") : "";
+const CkName = "kkwp_data";
 
-//------------------------------------------
-async function main() {
-    for (let user of $.userList) {
+/* ------------------------------ 常量 ------------------------------ */
+
+const App = {
+    host: "drive-m.quark.cn",
+    origin: "https://b.quark.cn",
+    ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Quark/10.20.5.1093 QKCloud/10.20.5.1093 Mobile"
+};
+
+//接口路径集中管理，query 里是账号鉴权参数
+const Api = {
+    growthInfo: query => `/1/clouddrive/capacity/growth/info?__t=${Date.now()}&sign_cyclic=true&${query}`,
+    growthSign: query => `/1/clouddrive/capacity/growth/sign?${query}`,
+    capacityInfo: query => `/1/clouddrive/capacity/info?__t=${Date.now()}&fr=android&${query}`,
+    member: query => `/1/clouddrive/member?__t=${Date.now()}&fr=android&${query}`
+};
+
+/* ------------------------------ 运行态 ------------------------------ */
+
+const ctx = {
+    users: [],
+    lines: [],
+    success: 0,
+    saved: dedupeList(parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || []),
+    debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
+};
+
+/* ------------------------------ 主流程 ------------------------------ */
+
+async function run(users) {
+    for (const user of users) {
         try {
             await user.sign();
-            $.succCount++;
+            ctx.success++;
         } catch (e) {
-            DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
+            emit(`⛔️ [${user.userName}] ${e?.message || e}`);
         }
     }
-    $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
-    //notify
-    await sendMsg($.notifyMsg.join("\n"));
+    $.title = `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`;
+    await sendMsg(ctx.lines.join("\n"));
 }
 
-//用户
+/* ------------------------------ 账号 ------------------------------ */
+
 class UserInfo {
-    constructor(user) {
-        //默认属性
-        this.index = ++$.userIdx;
-        this.query = user.query || "";
-        this.user = user;
-        this.gain = Number(user.gain) || 0;
-        this.userName = user.userName || `账号${this.index}`;
-        this.ckStatus = true;
-        //请求封装
-        this.host = user.host || "drive-m.quark.cn";
-        this.baseUrl = `https://${this.host}`;
-        this.origin = `https://b.quark.cn`;
-        this.headers = {
-            'origin': this.origin,
-            'referer': `${this.origin}/`,
-            'accept': `*/*`,
-            'user-agent': user.ua || `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Quark/10.20.5.1093 QKCloud/10.20.5.1093 Mobile`
-        };
-        this.fetch = async (o) => {
-            try {
-                if (typeof o === 'string') o = { url: o };
-                if (o?.url?.startsWith("/")) o.url = this.baseUrl + o.url;
-                const res = await Request({ ...o, headers: o.headers || this.headers, url: o.url, dataType: "json" });
-                debug(res, o?.url?.split("?")[0].split('/').pop());
-                if (!res || typeof res !== 'object') throw new Error(`接口没有返回内容，稍后再试`);
-                if (res?.code == 401) throw new Error(res?.message || res?.msg || `登录状态已失效，重新抓一次凭证`);
-                return res;
-            } catch (e) {
-                this.ckStatus = false;
-                throw e;
-            }
-        }
+    constructor(raw, index) {
+        this.raw = raw;                       //落盘对象，saveGain 会写回
+        this.query = raw.query || "";
+        this.gain = Number(raw.gain) || 0;
+        this.userName = raw.userName || `账号${index}`;
+        this.baseUrl = `https://${raw.host || App.host}`;
     }
-    //签到状态
+
+    get headers() {
+        return {
+            "content-type": "application/json;charset=UTF-8",
+            "origin": App.origin,
+            "referer": `${App.origin}/`,
+            "accept": "*/*",
+            "user-agent": this.raw.ua || App.ua
+        };
+    }
+
+    async call({ path, method = "GET", body }) {
+        const opt = { url: this.baseUrl + path, method, headers: this.headers, timeout: 10000 };
+        if (body !== undefined) opt.body = typeof body === "string" ? body : $.toStr(body);
+
+        let resp;
+        try {
+            resp = method.toUpperCase() === "POST" ? await $.http.post(opt) : await $.http.get(opt);
+        } catch (e) {
+            throw new Error(`${e}`);
+        }
+        const res = parseJson(resp?.body) || resp?.body;
+        debugLog(path.split("?")[0].split("/").pop(), res);
+        if (!res || typeof res !== "object") throw new Error("接口没有返回内容，稍后再试");
+        if (res?.code === 401) throw new Error(res?.message || res?.msg || "登录状态已失效，重新抓一次凭证");
+        return res;
+    }
+
     async info() {
-        const res = await this.fetch(`/1/clouddrive/capacity/growth/info?__t=${Date.now()}&sign_cyclic=true&${this.query}`);
-        if (res?.code != 0 || !res?.data?.cap_sign) throw new Error(res?.message || res?.msg || `签到状态没查到，可能凭证已失效，重新抓一次`);
+        const res = await this.call({ path: Api.growthInfo(this.query) });
+        if (res?.code !== 0 || !res?.data?.cap_sign) throw new Error(res?.message || res?.msg || "签到状态没查到，可能凭证已失效，重新抓一次");
         return res.data;
     }
-    //签到
+
     async userSign() {
-        return await this.fetch({ url: `/1/clouddrive/capacity/growth/sign?${this.query}`, type: "post", dataType: "json", body: { sign_cyclic: true } });
+        return await this.call({ path: Api.growthSign(this.query), method: "POST", body: { sign_cyclic: true } });
     }
-    // 网盘容量：总容量 / 已用 / 剩余，字段名不固定时按关键字扫描
+
+    //网盘容量：总容量 / 已用 / 剩余，字段名不固定时按关键字扫描
     async capacity() {
         let cap = { total: 0, used: 0, free: 0 };
-        const paths = ["/1/clouddrive/capacity/info", "/1/clouddrive/member"];
-        for (const path of paths) {
+        const paths = ["capacityInfo", "member"];
+        for (const name of paths) {
             try {
-                const res = await this.fetch(`${path}?__t=${Date.now()}&fr=android&${this.query}`);
+                const res = await this.call({ path: Api[name](this.query) });
                 cap = mergeCap(cap, scanCap(res?.data));
                 if (cap.total && (cap.used || cap.free)) break;
             } catch (e) {
-                debug(`${path} 容量读取失败：${e.message || e}`, "capacity");
+                debugLog("capacity", `${name} 容量读取失败：${e?.message || e}`);
             }
         }
         if (!cap.total && (cap.used || cap.free)) cap.total = cap.used + cap.free;
         if (!cap.free && cap.total && cap.used) cap.free = cap.total - cap.used;
         return cap.total ? cap : null;
     }
-    // 签到 + 结果汇总
+
+    //签到 + 结果汇总
     async sign() {
         const d = await this.info();
         const cap = d.cap_sign;
         const dayText = `连续第${cap?.sign_progress ?? 0}天，累计${d?.cap_growth?.cur_total_sign_day ?? 0}天`;
         const apiGain = signTotal(d);
+
         if (cap?.sign_daily) {
             const sp = await this.capacity().catch(() => null);
             this.report(`今天已经签过啦（${dayText}）`, sp, apiGain || this.gain, !!apiGain);
             return;
         }
+
         const res = await this.userSign();
-        if (res?.code == 0) {
+        if (res?.code === 0) {
             const reward = Number(res?.data?.sign_daily_reward) || 0;
             const after = await this.info().catch(() => null);
-            const afterText = after ? `连续第${after?.cap_sign?.sign_progress ?? 0}天，累计${after?.cap_growth?.cur_total_sign_day ?? 0}天` : dayText;
-            // 服务端没给累计值时，用本机记录累加，先记后报
+            const afterText = after
+                ? `连续第${after?.cap_sign?.sign_progress ?? 0}天，累计${after?.cap_growth?.cur_total_sign_day ?? 0}天`
+                : dayText;
+            //服务端没给累计值时，用本机记录累加，先记后报
             this.gain += reward;
             this.saveGain();
             const sp = await this.capacity().catch(() => null);
@@ -125,53 +151,135 @@ class UserInfo {
             this.report(`签到成功，本次 +${size(reward)}（${afterText}）`, sp, apiGain2 || this.gain, !!apiGain2);
             return;
         }
-        if (res?.code == 44210 || `${res?.message || res?.msg || ""}`.indexOf("已签到") >= 0) {
+
+        const msg = `${res?.message || res?.msg || ""}`;
+        if (res?.code === 44210 || msg.includes("已签到")) {
             const sp = await this.capacity().catch(() => null);
             this.report(`今天已经签过啦（${dayText}）`, sp, apiGain || this.gain, !!apiGain);
             return;
         }
         throw new Error(`签到没成功（${res?.code ?? "-"} ${res?.message || res?.msg || "没有返回内容"}），打开一次 App 重新抓凭证`);
     }
-    // 本机记录签到累计容量，服务端不给累计值时用它兜底
+
+    //本机记录签到累计容量，服务端不给累计值时用它兜底
     saveGain() {
         try {
-            this.user.gain = this.gain;
-            this.user.gainDate = new Date().toISOString().slice(0, 10);
-            $.setjson(userCookie, ckName);
+            this.raw.gain = this.gain;
+            this.raw.gainDate = new Date().toISOString().slice(0, 10);
+            $.setjson(ctx.saved, CkName);
         } catch (e) {
-            debug(`累计容量保存失败：${e.message || e}`, "gain");
+            debugLog("gain", `累计容量保存失败：${e?.message || e}`);
         }
     }
-    // 统一输出：结果 / 签到累计 / 网盘容量
+
+    //统一输出：结果 / 签到累计 / 网盘容量
     report(text, sp, gain, fromAPI) {
-        DoubleLog(`[${this.userName}] ${text}`);
-        if (gain) DoubleLog(`签到累计 +${size(gain)}${fromAPI ? "" : "（本机记录）"}`);
+        emit(`[${this.userName}] ${text}`);
+        if (gain) emit(`签到累计 +${size(gain)}${fromAPI ? "" : "（本机记录）"}`);
         if (sp) {
             const parts = [`总容量 ${size(sp.total)}`];
             if (sp.used) parts.push(`已用 ${size(sp.used)}`);
             if (sp.free) parts.push(`剩余 ${size(sp.free)}`);
-            DoubleLog(`网盘容量 ${parts.join(" ｜ ")}`);
+            emit(`网盘容量 ${parts.join(" ｜ ")}`);
         } else {
-            DoubleLog(`网盘容量未读取，不影响签到`);
+            emit(`网盘容量未读取，不影响签到`);
         }
     }
 }
 
-/* ------------------------------ 工具区 ------------------------------ */
+/* ------------------------------ 展示 ------------------------------ */
 
-// 字节转 MB
-function mb(v) {
-    const n = Number(v);
-    return isNaN(n) ? 0 : Math.round(n / 1048576);
+function emit(line) {
+    const text = `${line}`.trim();
+    if (!text) return;
+    $.log(text);
+    ctx.lines.push(text);
 }
 
-// 从参数串里取 kps（同一账号这个值稳定）
+async function sendMsg(body) {
+    if (!body) return;
+    $.isNode() ? await notify.sendNotify($.name, body) : $.msg($.name, $.title || "", body);
+}
+
+function debugLog(tag, payload) {
+    if (!ctx.debug) return;
+    $.log(`\n-----------${tag}------------\n`);
+    $.log(typeof payload === "string" ? payload : $.toStr(payload) || `debug error => ${payload}`);
+    $.log(`\n-----------${tag}------------\n`);
+}
+
+/* ------------------------------ 抓凭证 ------------------------------ */
+
+async function saveCredential() {
+    if (typeof $request !== "undefined" && $request.method === "OPTIONS") return;
+
+    const header = lowerKeys(typeof $request !== "undefined" ? $request.headers : {});
+    const url = typeof $request !== "undefined" ? $request.url || "" : "";
+    const host = (url.match(/^https?:\/\/([^/?#]+)/) || [])[1] || "";
+    const query = (url.split("?")[1] || "").split("&").filter(e => e && !e.startsWith("__t=") && !e.startsWith("sign_cyclic=")).join("&");
+    if (!query) throw new Error("这次请求里没带凭证，换个签到页面再试一次");
+
+    const kps = kpsOf(query);
+    //按完整参数 → kps → 单账号兜底 的顺序认人，避免参数轮换后被记成新账号
+    const old = ctx.saved.find(e => e.query === query)
+        || (kps ? ctx.saved.find(e => kpsOf(e.query) === kps) : null)
+        || (ctx.saved.length === 1 ? ctx.saved[0] : null);
+
+    const ua = header["user-agent"] || "";
+    //参数和 UA 都没变就不重复通知，免得每次打开 App 都弹一条
+    if (old && old.ua === ua) {
+        old.query = query;
+        old.host = host || old.host || App.host;
+        $.setjson(ctx.saved, CkName);
+        $.log(`[${old.userName}] 凭证未变化，跳过重复通知`);
+        return;
+    }
+
+    const isUpdate = !!old;
+    const userName = old?.userName || `账号${ctx.saved.length + 1}`;
+    const next = { query, ua, host: host || old?.host || App.host, userName };
+    if (old) Object.assign(old, next);
+    else ctx.saved.push(next);
+    $.setjson(ctx.saved, CkName);
+
+    const tip = [
+        `账号 ${userName}`,
+        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
+        `${cronDesc()}自动签到`,
+        "可关闭「获取CK」"
+    ].filter(Boolean).join(" ｜ ");
+    $.msg("夸克网盘签到", isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+}
+
+//把 cron 翻成人话：30 9 * * * → 每天 09:30
+function cronDesc() {
+    let cron = "";
+    try { cron = String((typeof $argument !== "undefined" && $argument?.cron_time) || "").trim(); } catch (e) { cron = ""; }
+    const p = cron.split(/\s+/);
+    if (p.length === 5 && p[2] === "*" && p[3] === "*" && p[4] === "*" && /^\d+$/.test(p[0]) && /^\d+$/.test(p[1])) {
+        return `每天 ${p[1].padStart(2, "0")}:${p[0].padStart(2, "0")}`;
+    }
+    return cron ? `按设定时间（${cron}）` : "每天 09:30";
+}
+
+/* ------------------------------ 工具 ------------------------------ */
+
+function parseJson(text) {
+    try { return JSON.parse(text); } catch (e) { return null; }
+}
+
+function lowerKeys(obj) {
+    if (!obj) return {};
+    return Object.keys(obj).reduce((acc, k) => (acc[k.toLowerCase()] = obj[k], acc), {});
+}
+
+//从参数串里取 kps（同一账号这个值稳定）
 function kpsOf(query) {
     const m = String(query || "").match(/(?:^|&)kps=([^&]*)/);
     return m ? m[1] : "";
 }
 
-// 同一账号的重复条目合并成一条，累计容量取较大值
+//同一账号的重复条目合并成一条，累计容量取较大值
 function dedupeList(list) {
     const out = [];
     for (const item of list || []) {
@@ -193,17 +301,17 @@ function dedupeList(list) {
     return out;
 }
 
-// 服务端给的签到累计容量（字段名不固定，命中返回 0 表示用本机记录）
+//服务端给的签到累计容量（字段名不固定，命中返回 0 表示用本机记录）
 function signTotal(d) {
     if (!d || typeof d !== "object") return 0;
     const cands = [];
     const walk = (obj, depth) => {
         if (!obj || typeof obj !== "object" || depth > 3) return;
-        for (const k of Object.keys(obj)) {
-            const v = obj[k];
+        for (const key of Object.keys(obj)) {
+            const v = obj[key];
             if (v && typeof v === "object") { walk(v, depth + 1); continue; }
-            const lk = k.toLowerCase();
-            if (/(sign|growth)/.test(lk) && /(capacity|size|space|reward)/.test(lk) && !/day|progress|target|daily/.test(lk)) {
+            const k = key.toLowerCase();
+            if (/(sign|growth)/.test(k) && /(capacity|size|space|reward)/.test(k) && !/day|progress|target|daily/.test(k)) {
                 const n = Number(v);
                 if (n >= 1048576) cands.push(n);
             }
@@ -213,7 +321,7 @@ function signTotal(d) {
     return cands.length ? Math.max(...cands) : 0;
 }
 
-// 字节转可读容量
+//字节转可读容量
 function size(v) {
     const n = Number(v);
     if (!n || isNaN(n)) return "0MB";
@@ -226,7 +334,7 @@ function size(v) {
     return `${Math.round(n / 1024)}KB`;
 }
 
-// 递归扫描返回体，按关键字认容量字段（夸克各接口字段名不统一）
+//递归扫描返回体，按关键字认容量字段（夸克各接口字段名不统一）
 function scanCap(obj, out = { total: 0, used: 0, free: 0 }, depth = 0, inCap = false) {
     if (!obj || typeof obj !== "object" || depth > 4) return out;
     for (const key of Object.keys(obj)) {
@@ -239,7 +347,7 @@ function scanCap(obj, out = { total: 0, used: 0, free: 0 }, depth = 0, inCap = f
         }
         const n = Number(v);
         if (!v || isNaN(n) || n < 1048576) continue;
-        // 外层是 capacity/size 这类对象时，里面的 total/used/free 也认
+        //外层是 capacity/size 这类对象时，里面的 total/used/free 也认
         if (!capKey && !(inCap && /^(total|used|use|free|remain|remaining|available|left)/.test(k))) continue;
         if (/(sign|reward|daily)/.test(k)) continue;
         if (/(total|quota|expand|sum)/.test(k)) out.total = out.total || n;
@@ -249,7 +357,7 @@ function scanCap(obj, out = { total: 0, used: 0, free: 0 }, depth = 0, inCap = f
     return out;
 }
 
-// 合并多次扫描结果
+//合并多次扫描结果
 function mergeCap(a, b) {
     return {
         total: a.total || b.total || 0,
@@ -258,92 +366,22 @@ function mergeCap(a, b) {
     };
 }
 
-// 获取参数：从 growth 请求 URL 里剥掉 __t、sign_cyclic，只留鉴权参数
-async function getCookie() {
-    if ($request && $request.method === 'OPTIONS') return;
-    const header = ObjectKeys2LowerCase($request.headers) ?? {};
-    const url = $request.url || "";
-    const host = (url.match(/^https?:\/\/([^\/?#]+)/) || [])[1] || "";
-    const q = url.split("?")[1] || "";
-    if (!q) throw new Error("这次请求里没带凭证，换个签到页面再试一次");
+/* ------------------------------ 启动 ------------------------------ */
 
-    const clean = q.split("&").filter(e => {
-        return e && e.indexOf("__t=") !== 0 && e.indexOf("sign_cyclic=") !== 0;
-    }).join("&");
-    if (!clean) throw new Error("这次请求里没带凭证，换个签到页面再试一次");
-
-    const kps = kpsOf(clean);
-    // 按完整参数 → kps → 单账号兜底 的顺序认人，避免参数轮换后被记成新账号
-    let old = userCookie.find(e => e.query === clean)
-        || (kps ? userCookie.find(e => kpsOf(e.query) === kps) : null)
-        || (userCookie.length === 1 ? userCookie[0] : null);
-    const newData = {
-        "query": clean,
-        "ua": header["user-agent"] || "",
-        "host": host || old?.host || "drive-m.quark.cn",
-        "userName": old?.userName || `账号${userCookie.length + 1}`
-    };
-    // 参数和 UA 都没变就不重复通知，免得每次打开 App 都弹一条
-    const same = old && old.ua === newData.ua;
-
-    const isUpdate = !!old;
-    if (old) {
-        old.query = newData.query;
-        old.ua = newData.ua;
-        old.host = newData.host;
-    } else {
-        userCookie.push(newData);
-    }
-
-    $.setjson(userCookie, ckName);
-    if (same) {
-        $.log(`[${newData.userName}] 凭证未变化，跳过重复通知`);
+(async () => {
+    if (typeof $request !== "undefined") {
+        await saveCredential();
         return;
     }
-    const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", `${cronDesc()}自动签到`, "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");
-    $.msg(`夸克网盘签到`, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
-}
-
-// 把 cron 翻成人话：30 9 * * * → 每天 09:30
-function cronDesc() {
-    let c = "";
-    try { c = String(($argument && $argument.cron_time) || "").trim(); } catch (e) { c = ""; }
-    const p = c.split(/\s+/);
-    if (p.length === 5 && p[2] === "*" && p[3] === "*" && p[4] === "*" && /^\d+$/.test(p[0]) && /^\d+$/.test(p[1])) {
-        return `每天 ${p[1].padStart(2, "0")}:${p[0].padStart(2, "0")}`;
-    }
-    return c ? `按设定时间（${c}）` : "每天 09:30";
-}
-
-
-//主程序执行入口
-!(async () => {
-    try {
-        if (typeof $request != "undefined") {
-            await getCookie();
-        } else {
-            await checkEnv();
-            await main();
-        }
-    } catch (e) {
-        throw e;
-    }
-})()
-    .catch((e) => { $.logErr(e), $.msg($.name, `⛔️ 这次没跑通`, e.message || e) })
-    .finally(async () => {
-        $.done({ ok: 1 });
-    });
-
-/** ---------------------------------固定不动区域----------------------------------------- */async function sendMsg(a, e) { a && ($.isNode() ? await notify.sendNotify($.name, a) : $.msg($.name, $.title || "", a, e)) }
-function DoubleLog(o) { o && ($.log(`${o}`), $.notifyMsg.push(`${o}`)) };
-async function checkEnv() { try { if (!userCookie?.length) throw new Error("还没拿到签到参数，先打开一次夸克网盘 App 进签到页"); $.setjson(userCookie, ckName), $.log(`\n[信息] 检测到 ${userCookie?.length ?? 0} 个账号\n`), $.userList.push(...userCookie.map((o => new UserInfo(o))).filter(Boolean)) } catch (o) { throw o } }
-function debug(g, e = "debug") { "true" === $.is_debug && ($.log(`\n-----------${e}------------\n`), $.log("string" == typeof g ? g : $.toStr(g) || `debug error => t=${g}`), $.log(`\n-----------${e}------------\n`)) }
-//From xream's ObjectKeys2LowerCase
-function ObjectKeys2LowerCase(obj) { return !obj ? {} : Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.toLowerCase(), v])) };
-//From sliverkiss's Request
-async function Request(t) { "string" == typeof t && (t = { url: t }); try { if (!t?.url) throw new Error("[URL][错误] 缺少url"); let { url: o, type: e, headers: r = {}, body: s, params: a, dataType: n = "form", resultType: u = "data" } = t; const p = e ? e?.toLowerCase() : "body" in t ? "post" : "get", c = o.concat("post" === p ? "?" + $.queryStr(a) : ""), i = t.timeout ? $.isSurge() ? t.timeout / 1e3 : t.timeout : 1e4; "json" === n && (r["Content-Type"] = "application/json;charset=UTF-8"); const y = "string" == typeof s ? s : (s && "form" == n ? $.queryStr(s) : $.toStr(s)), l = { ...t, ...t?.opts ? t.opts : {}, url: c, headers: r, ..."post" === p && { body: y }, ..."get" === p && a && { params: a }, timeout: i }, m = $.http[p.toLowerCase()](l).then((t => "data" == u ? $.toObj(t.body) || t.body : $.toObj(t) || t)).catch((t => $.log(`[${p.toUpperCase()}][错误] ${t}\n`))); return Promise.race([new Promise(((t, o) => setTimeout((() => o("当前请求已超时")), i))), m]) } catch (t) { console.log(`[${p.toUpperCase()}][错误] ${t}\n`) } }
-//From chavyleung's Env.js
-// prettier-ignore
+    if (!ctx.saved?.length) throw new Error("还没拿到凭证，先打开一次夸克网盘 App 进签到页");
+    $.log(`\n[信息] 检测到 ${ctx.saved.length} 个账号\n`);
+    ctx.users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
+    await run(ctx.users);
+})().catch(e => {
+    $.logErr(e), $.msg($.name, "⛔️ 这次没跑通", e?.message || e);
+}).finally(async () => {
+    $.done({ ok: 1 });
+});
 function Env(name, opts) {
   class Http {
     constructor(env) {

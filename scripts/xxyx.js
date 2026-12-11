@@ -18,191 +18,231 @@ v1.0.0  2026-12-11  接管脚本；签到改用 v2 接口，新增能量宝箱�
 参考：@Sliverkiss https://gist.github.com/Sliverkiss/991a81be1fc8cf2a1937432be68f5521
 */
 const $ = new Env("晓晓优选签到");
-//notify
-const notify = $.isNode() ? require('./sendNotify') : '';
-const ckName = "xxyx_data";
-const userCookie = $.toObj($.isNode() ? process.env[ckName] : $.getdata(ckName)) || [];
-//用户多账号配置
-$.userIdx = 0, $.userList = [], $.notifyMsg = [];
-//成功个数
-$.succCount = 0;
-//debug
-$.is_debug = ($.isNode() ? process.env.IS_DEDUG : $.getdata('is_debug')) || 'false';
+const notify = $.isNode() ? require("./sendNotify") : "";
+const CkName = "xxyx_data";
 
-//------------------------------------------
-async function main() {
-    for (let user of $.userList) {
+/* ------------------------------ 常量 ------------------------------ */
+
+const App = {
+    baseUrl: "https://xxyx-client-api.xiaoxiaoyouxuan.com",
+    ua: "XiaoXiaoYouXuan/30710 CFNetwork/3896.200.61 Darwin/27.2.0"
+};
+
+//接口路径集中管理
+const Api = {
+    panel: "/client/energy/mall/v2/info",
+    energy: "/client/energy/mall/getUserEnergy",
+    userInfo: "/my",
+    signIn: "/client/energy/mall/v2/signIn",
+    taskList: "/client/energy/mall/getTaskList",
+    completeTask: taskId => `/client/energy/mall/completeTask/${taskId}`
+};
+
+//任务串行执行时的随机间隔（毫秒）
+const TaskGap = { min: 2000, max: 5000 };
+
+/* ------------------------------ 运行态 ------------------------------ */
+
+const ctx = {
+    users: [],
+    lines: [],
+    success: 0,
+    saved: parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || [],
+    debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
+};
+
+/* ------------------------------ 主流程 ------------------------------ */
+
+async function run(users) {
+    for (const user of users) {
         try {
             await user.run();
-            $.succCount++;
+            ctx.success++;
         } catch (e) {
-            DoubleLog(`⛔️ [${user.userName}] ${e.message || e}`);
+            emit(`⛔️ [${user.userName}] ${e?.message || e}`);
         }
     }
-    $.title = `${$.userList.length} 个账号 ｜ 成功 ${$.succCount} 个`;
-    //notify
-    await sendMsg($.notifyMsg.join("\n"));
+    $.title = `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`;
+    await sendMsg(ctx.lines.join("\n"));
 }
 
-//用户
+/* ------------------------------ 账号 ------------------------------ */
+
 class UserInfo {
-    constructor(user) {
-        //默认属性
-        this.index = ++$.userIdx;
-        this.token = user.token || user;
-        this.userId = user.userId;
-        this.userName = user.userName || `账号${this.index}`;
-        this.avatar = user.avatar;
+    constructor(raw, index) {
+        this.token = raw.token || raw;
+        this.userName = raw.userName || `账号${index}`;
         this.ckStatus = true;
-        //请求封装
-        this.baseUrl = `https://xxyx-client-api.xiaoxiaoyouxuan.com`;
-        this.headers = {
-            'xx-platform': `ios`,
-            'xx-version': `30710`,
-            'xx-device-manufacture': `Apple`,
-            'user-agent': `XiaoXiaoYouXuan/30710 CFNetwork/3896.200.61 Darwin/27.2.0`,
-            'xx-token': this.token,
-            'content-type': `application/json;charset=utf-8`
-        };
-        this.fetch = async (o) => {
-            try {
-                if (typeof o === 'string') o = { url: o };
-                if (o?.url?.startsWith("/")) o.url = this.baseUrl + o.url;
-                o.headers = { ...this.headers, 'xx-time': `${Date.now()}`, ...(o.headers || {}) };
-                const res = await Request({ ...o, dataType: "json" });
-                debug(res, o?.url?.split("?")[0].split('/').pop());
-                if (!res || typeof res !== 'object') throw new Error(`接口没有返回内容，稍后再试`);
-                if (res.code == 401) throw new Error(res.msg || `登录状态已失效，重新抓一次凭证`);
-                return res;
-            } catch (e) {
-                this.ckStatus = false;
-                throw e;
-            }
-        }
     }
-    //今日签到面板
+
+    get headers() {
+        return {
+            "xx-platform": "ios",
+            "xx-version": "30710",
+            "xx-device-manufacture": "Apple",
+            "user-agent": App.ua,
+            "xx-token": this.token,
+            "content-type": "application/json;charset=utf-8",
+            "xx-time": `${Date.now()}`
+        };
+    }
+
+    async call({ path, method = "GET", body }) {
+        const opt = {
+            url: path.startsWith("/") ? App.baseUrl + path : path,
+            method,
+            headers: this.headers,
+            timeout: 10000
+        };
+        if (body !== undefined) opt.body = typeof body === "string" ? body : $.toStr(body);
+
+        let resp;
+        try {
+            resp = method.toUpperCase() === "POST" ? await $.http.post(opt) : await $.http.get(opt);
+        } catch (e) {
+            this.ckStatus = false;
+            throw new Error(`${e}`);
+        }
+        const res = parseJson(resp?.body) || resp?.body;
+        debugLog(path.split("?")[0].split("/").pop(), res);
+        if (!res || typeof res !== "object") throw new Error("接口没有返回内容，稍后再试");
+        if (Number(res.code) === 401) {
+            this.ckStatus = false;
+            throw new Error(res.msg || "登录状态已失效，重新抓一次凭证");
+        }
+        return res;
+    }
+
     async getInfo() {
-        const res = await this.fetch(`/client/energy/mall/v2/info`);
-        if (res.code != 200 || !res.data) throw new Error(res.msg || `签到面板没查到，稍后再试`);
+        const res = await this.call({ path: Api.panel });
+        if (Number(res.code) !== 200 || !res.data) throw new Error(res.msg || "签到面板没查到，稍后再试");
         return res.data;
     }
-    //能量余额
+
     async getEnergy() {
-        const res = await this.fetch(`/client/energy/mall/getUserEnergy`);
-        if (res.code != 200) throw new Error(res.msg || `能量没查到，稍后再试`);
+        const res = await this.call({ path: Api.energy });
+        if (Number(res.code) !== 200) throw new Error(res.msg || "能量没查到，稍后再试");
         return Number(res?.data?.energy) || 0;
     }
-    //用户信息
+
     async getUserInfo() {
-        const res = await this.fetch(`/my`);
+        const res = await this.call({ path: Api.userInfo });
         return res?.data || {};
     }
+
     //每日签到（v2，返回里带宝箱 box）
     async signIn() {
-        const res = await this.fetch({ url: `/client/energy/mall/v2/signIn`, type: "post", body: {} });
-        if (res.code != 200 || !res.data) throw new Error(res.msg || `签到没成功，稍后再试`);
+        const res = await this.call({ path: Api.signIn, method: "POST", body: {} });
+        if (Number(res.code) !== 200 || !res.data) throw new Error(res.msg || "签到没成功，稍后再试");
         return res.data;
     }
-    //任务列表
+
     async getTaskList() {
-        const res = await this.fetch(`/client/energy/mall/getTaskList`);
+        const res = await this.call({ path: Api.taskList });
         return Array.isArray(res?.data) ? res.data : [];
     }
-    //做任务
+
     async completeTask(taskId) {
-        const res = await this.fetch({ url: `/client/energy/mall/completeTask/${taskId}`, type: "post", body: { taskId: taskId, platform: "ios" } });
-        return res?.code == 200;
+        const res = await this.call({ path: Api.completeTask(taskId), method: "POST", body: { taskId, platform: "ios" } });
+        return Number(res?.code) === 200;
     }
-    //完整流程
+
+    //完整流程：签到 → 宝箱 → 任务 → 汇总
     async run() {
         const energyBefore = await this.getEnergy();
         let panel = await this.getInfo();
-        let today = (panel.calendars || []).find(e => e.isToday == 1) || {};
+        let today = (panel.calendars || []).find(e => Number(e.isToday) === 1) || {};
         let sign = null;
         let signLine = "";
 
-        //1、签到
-        if (panel.todaySignIn == 1) {
-            signLine = `签到：今天已签过`;
+        if (Number(panel.todaySignIn) === 1) {
+            signLine = "签到：今天已签过";
         } else {
             sign = await this.signIn();
             const base = Number(sign.baseEnergy) || 0;
             const extra = Number(sign.milestoneEnergy) || 0;
-            signLine = `签到：今日 +${sign.totalEnergy ?? base + extra} 克` +
-                (extra > 0 ? `（基础 ${base} + 里程碑 ${extra}）` : "");
+            signLine = `签到：今日 +${sign.totalEnergy ?? base + extra} 克`
+                + (extra > 0 ? `（基础 ${base} + 里程碑 ${extra}）` : "");
             //签到完再拿一次面板，宝箱状态以后端为准
             panel = await this.getInfo();
-            today = (panel.calendars || []).find(e => e.isToday == 1) || today;
+            today = (panel.calendars || []).find(e => Number(e.isToday) === 1) || today;
         }
 
-        //2、能量宝箱
         const boxLine = this.dealBox(sign, panel, today);
+        const taskLines = await this.doTask();
 
-        //3、做任务（分享 / 观看视频），已完成的不再执行
-        const taskLines = [];
-        let tasks = await this.getTaskList();
-        let autoTotal = 0, autoDone = 0;
-        //串行执行：所有待执行次数先算出来，用来判断最后一次不用再等
-        let callsLeft = tasks.reduce((n, t) => {
-            if (![2, 3].includes(Number(t.taskType)) || t.isCompleted == 1) return n;
-            const left = Number(t.dailyCount || 0) - Number(t.completedTimes || 0);
-            return n + (left > 0 ? left : 0);
-        }, 0);
-        $.log(`\n[任务] 共 ${tasks.length} 个任务`);
-        for (const task of tasks) {
-            const type = Number(task.taskType);
-            const name = task.taskName;
-            const done = Number(task.completedTimes || 0);
-            const total = Number(task.dailyCount || 0);
-            //签到在第一步已处理
-            if (type === 1) {
-                $.log(`[任务] ${name}：签到已在第一步处理，跳过`);
-                continue;
-            }
-            //邀请、下单这类脚本做不了
-            if (![2, 3].includes(type)) {
-                $.log(`[任务] ${name}：需要手动完成，跳过`);
-                continue;
-            }
-            autoTotal++;
-            if (task.isCompleted == 1 || (total > 0 && done >= total)) {
-                $.log(`[任务] ${name}：今天已完成（${done}/${total}），跳过`);
-                autoDone++;
-                continue;
-            }
-            const remain = total - done;
-            $.log(`[任务] ${name}：进度 ${done}/${total}，还差 ${remain} 次`);
-            let ok = 0;
-            for (let i = 0; i < remain; i++) {
-                const success = await this.completeTask(task.taskId);
-                if (success) ok++;
-                callsLeft--;
-                $.log(`[任务] ${name} 第 ${i + 1}/${remain} 次：${success ? "成功" : "失败"}`);
-                if (callsLeft > 0) {
-                    const gap = 2000 + Math.floor(Math.random() * 3001);
-                    $.log(`[任务] 串行等待 ${(gap / 1000).toFixed(1)} 秒`);
-                    await $.wait(gap);
-                }
-            }
-            taskLines.push(`${name} ${done + ok}/${total}`);
-        }
-
-        //4、汇总
         const energyAfter = await this.getEnergy();
         const userInfo = await this.getUserInfo();
         const nick = userInfo?.nick?.trim() || this.userName;
-        const taskDesc = taskLines.length
-            ? ` ｜ 任务 ${taskLines.join("、")}`
-            : (autoTotal > 0 && autoDone === autoTotal ? " ｜ 任务 已全部完成" : "");
+        const taskDesc = taskLines.desc;
         const days = panel.continuousDays ?? sign?.continuousDays ?? 0;
         const lines = [
             this.accountLine(userInfo, days),
             `${signLine}${taskDesc}`,
             boxLine
         ].filter(Boolean);
-        DoubleLog(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${lines.join("\n")}`);
-        if (!this.ckStatus) throw new Error(`凭证已失效，重新抓一次`);
+        emit(`[${nick}] 能量 ${energyAfter} 克（+${energyAfter - energyBefore}）\n${lines.join("\n")}`);
+        if (!this.ckStatus) throw new Error("凭证已失效，重新抓一次");
     }
+
+    //做任务（分享 / 观看视频），已完成的不再执行，全部串行
+    async doTask() {
+        const lines = [];
+        const tasks = await this.getTaskList();
+        let autoTotal = 0, autoDone = 0;
+        //串行执行：所有待执行次数先算出来，用来判断最后一次不用再等
+        let callsLeft = tasks.reduce((n, t) => {
+            if (![2, 3].includes(Number(t.taskType)) || Number(t.isCompleted) === 1) return n;
+            const left = Number(t.dailyCount || 0) - Number(t.completedTimes || 0);
+            return n + (left > 0 ? left : 0);
+        }, 0);
+
+        log(`\n[任务] 共 ${tasks.length} 个任务`);
+        for (const task of tasks) {
+            const type = Number(task.taskType);
+            const name = task.taskName;
+            const done = Number(task.completedTimes || 0);
+            const total = Number(task.dailyCount || 0);
+
+            if (type === 1) {
+                log(`[任务] ${name}：签到已在第一步处理，跳过`);
+                continue;
+            }
+            //邀请、下单这类脚本做不了
+            if (![2, 3].includes(type)) {
+                log(`[任务] ${name}：需要手动完成，跳过`);
+                continue;
+            }
+            autoTotal++;
+            if (Number(task.isCompleted) === 1 || (total > 0 && done >= total)) {
+                log(`[任务] ${name}：今天已完成（${done}/${total}），跳过`);
+                autoDone++;
+                continue;
+            }
+
+            const remain = total - done;
+            log(`[任务] ${name}：进度 ${done}/${total}，还差 ${remain} 次`);
+            let ok = 0;
+            for (let i = 0; i < remain; i++) {
+                const success = await this.completeTask(task.taskId);
+                if (success) ok++;
+                callsLeft--;
+                log(`[任务] ${name} 第 ${i + 1}/${remain} 次：${success ? "成功" : "失败"}`);
+                if (callsLeft > 0) {
+                    const gap = TaskGap.min + Math.floor(Math.random() * (TaskGap.max - TaskGap.min + 1));
+                    log(`[任务] 串行等待 ${(gap / 1000).toFixed(1)} 秒`);
+                    await $.wait(gap);
+                }
+            }
+            lines.push(`${name} ${done + ok}/${total}`);
+        }
+
+        const desc = lines.length
+            ? ` ｜ 任务 ${lines.join("、")}`
+            : (autoTotal > 0 && autoDone === autoTotal ? " ｜ 任务 已全部完成" : "");
+        return { desc };
+    }
+
     //账户概览（/my 与签到面板里的字段）
     accountLine(userInfo, days) {
         const parts = [];
@@ -215,23 +255,25 @@ class UserInfo {
         if (Number(days) > 0) parts.push(`签到天数 ${days} 天`);
         return parts.length ? `账户：${parts.join(" ｜ ")}` : "";
     }
+
     //能量宝箱：满签第 7 天，开箱结果由签到接口的 box 字段返回
     dealBox(sign, panel, today) {
         const box = sign?.box;
-        if (box && (typeof box !== 'object' || Object.keys(box).length)) {
+        if (box && (typeof box !== "object" || Object.keys(box).length)) {
             return `宝箱：开启成功，${this.parseBox(box)}`;
         }
-        if (panel.boxObtained == 1) return `宝箱：今天已开过`;
-        if (today.isBoxDay == 1) {
-            const why = panel.hasBrokenStreak == 1 ? `本轮连签中断，没满 7 天` : `签到接口没返回开箱结果，去 App「签到」页点一下宝箱`;
+        if (Number(panel.boxObtained) === 1) return "宝箱：今天已开过";
+        if (Number(today.isBoxDay) === 1) {
+            const why = Number(panel.hasBrokenStreak) === 1 ? "本轮连签中断，没满 7 天" : "签到接口没返回开箱结果，去 App「签到」页点一下宝箱";
             return `宝箱：今天是宝箱日，没开出奖励（${why}）`;
         }
         const day = Number(panel.currentDayIndex) || 0;
         return `宝箱：本轮第 ${day % 7 || 7}/7 天，第 7 天满签后开`;
     }
+
     //把 box 里的奖励翻成一句话
     parseBox(box) {
-        if (typeof box !== 'object') return `${box}`;
+        if (typeof box !== "object") return `${box}`;
         const pick = (...keys) => {
             for (const k of keys) if (box[k] !== undefined && box[k] !== null && box[k] !== "") return box[k];
             return null;
@@ -247,65 +289,87 @@ class UserInfo {
     }
 }
 
-// 获取Cookie
-async function getCookie() {
-    try {
-        if ($request && $request.method === 'OPTIONS') return;
-        const header = ObjectKeys2LowerCase($request.headers) ?? {};
-        const body = $.toObj($response.body) ?? {};
+/* ------------------------------ 展示 ------------------------------ */
 
-        if (!body?.data?.mobile) throw new Error("不在「我的」页面，这次没拿到凭证");
-
-        if (!header["xx-token"]) throw new Error("没拿到凭证，确认 MITM 已开启");
-
-        const newData = {
-            "userId": body?.data?.identityId,
-            "token": header["xx-token"],
-            "userName": body?.data?.mobile
-        }
-
-        const index = userCookie.findIndex(e => e.userId == newData.userId);
-        const isUpdate = index > -1;
-        isUpdate ? userCookie[index] = newData : userCookie.push(newData);
-
-        $.setjson(userCookie, ckName);
-        const tip = [`账号 ${newData.userName}`, userCookie.length > 1 ? `共 ${userCookie.length} 个账号` : "", "可关闭「获取CK」"].filter(Boolean).join(" ｜ ");
-        $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
-    } catch (e) {
-        throw e;
-    }
+function log(text) {
+    $.log(text);
 }
 
-//主程序执行入口
-!(async () => {
-    try {
-        if (typeof $request != "undefined") {
-            await getCookie();
-        } else {
-            await checkEnv();
-            await main();
-        }
-    } catch (e) {
-        throw e;
-    }
-})()
-    .catch((e) => { $.logErr(e), $.msg($.name, `⛔️ 这次没跑通`, e.message || e) })
-    .finally(async () => {
-        $.done({ ok: 1 });
-    });
+function emit(line) {
+    const text = `${line}`.trim();
+    if (!text) return;
+    $.log(text);
+    ctx.lines.push(text);
+}
 
-/** ---------------------------------固定不动区域----------------------------------------- */
-//prettier-ignore
-async function sendMsg(a, e) { a && ($.isNode() ? await notify.sendNotify($.name, a) : $.msg($.name, $.title || "", a, e)) }
-function DoubleLog(o) { o && ($.log(`${o}`), $.notifyMsg.push(`${o}`)) };
-async function checkEnv() { try { if (!userCookie?.length) throw new Error("还没拿到 token，先打开晓晓优选 App 进「我的」页面"); $.log(`\n[信息] 检测到 ${userCookie?.length ?? 0} 个账号\n`), $.userList.push(...userCookie.map((o => new UserInfo(o))).filter(Boolean)) } catch (o) { throw o } }
-function debug(g, e = "debug") { "true" === $.is_debug && ($.log(`\n-----------${e}------------\n`), $.log("string" == typeof g ? g : $.toStr(g) || `debug error => t=${g}`), $.log(`\n-----------${e}------------\n`)) }
-//From xream's ObjectKeys2LowerCase
-function ObjectKeys2LowerCase(obj) { return !obj ? {} : Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.toLowerCase(), v])) };
-//From sliverkiss's Request
-async function Request(t) { "string" == typeof t && (t = { url: t }); try { if (!t?.url) throw new Error("[URL][错误] 缺少url"); let { url: o, type: e, headers: r = {}, body: s, params: a, dataType: n = "form", resultType: u = "data" } = t; const p = e ? e?.toLowerCase() : "body" in t ? "post" : "get", c = o.concat("post" === p ? "?" + $.queryStr(a) : ""), i = t.timeout ? $.isSurge() ? t.timeout / 1e3 : t.timeout : 15000; "json" === n && (r["Content-Type"] = "application/json;charset=UTF-8"); const y = "string" == typeof s ? s : (s && "form" == n ? $.queryStr(s) : $.toStr(s)), l = { ...t, ...t?.opts ? t.opts : {}, url: c, headers: r, ..."post" === p && { body: y }, ..."get" === p && a && { params: a }, timeout: i }, m = $.http[p.toLowerCase()](l).then((t => "data" == u ? $.toObj(t.body) || t.body : $.toObj(t) || t)).catch((t => $.log(`[${p.toUpperCase()}][错误] ${t}\n`))); return Promise.race([new Promise(((t, o) => setTimeout((() => o("当前请求已超时")), i))), m]) } catch (t) { console.log(`[${p.toUpperCase()}][错误] ${t}\n`) } }
-//From chavyleung's Env.js
-// prettier-ignore
+async function sendMsg(body) {
+    if (!body) return;
+    $.isNode() ? await notify.sendNotify($.name, body) : $.msg($.name, $.title || "", body);
+}
+
+function debugLog(tag, payload) {
+    if (!ctx.debug) return;
+    $.log(`\n-----------${tag}------------\n`);
+    $.log(typeof payload === "string" ? payload : $.toStr(payload) || `debug error => ${payload}`);
+    $.log(`\n-----------${tag}------------\n`);
+}
+
+/* ------------------------------ 抓凭证 ------------------------------ */
+
+async function saveCredential() {
+    if (typeof $request !== "undefined" && $request.method === "OPTIONS") return;
+
+    const header = lowerKeys(typeof $request !== "undefined" ? $request.headers : {});
+    const body = parseJson(typeof $response !== "undefined" ? $response?.body : "") || {};
+    if (!body?.data?.mobile) throw new Error("不在「我的」页面，这次没拿到凭证");
+    if (!header["xx-token"]) throw new Error("没拿到凭证，确认 MITM 已开启");
+
+    const next = {
+        userId: body?.data?.identityId,
+        token: header["xx-token"],
+        userName: body?.data?.mobile
+    };
+
+    const index = ctx.saved.findIndex(e => e.userId === next.userId);
+    const isUpdate = index >= 0;
+    isUpdate ? ctx.saved[index] = next : ctx.saved.push(next);
+    $.setjson(ctx.saved, CkName);
+
+    const tip = [
+        `账号 ${next.userName}`,
+        ctx.saved.length > 1 ? `共 ${ctx.saved.length} 个账号` : "",
+        "可关闭「获取CK」"
+    ].filter(Boolean).join(" ｜ ");
+    $.msg($.name, isUpdate ? "✅ 凭证已更新" : "✅ 凭证已保存", tip);
+}
+
+/* ------------------------------ 工具 ------------------------------ */
+
+function parseJson(text) {
+    try { return JSON.parse(text); } catch (e) { return null; }
+}
+
+function lowerKeys(obj) {
+    if (!obj) return {};
+    return Object.keys(obj).reduce((acc, k) => (acc[k.toLowerCase()] = obj[k], acc), {});
+}
+
+/* ------------------------------ 启动 ------------------------------ */
+
+(async () => {
+    if (typeof $request !== "undefined") {
+        await saveCredential();
+        return;
+    }
+    if (!ctx.saved?.length) throw new Error("还没拿到凭证，打开 App 进「我的」页面抓一次");
+    $.log(`\n[信息] 检测到 ${ctx.saved.length} 个账号\n`);
+    ctx.users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
+    await run(ctx.users);
+})().catch(e => {
+    $.logErr(e), $.msg($.name, "⛔️ 这次没跑通", e?.message || e);
+}).finally(async () => {
+    $.done({ ok: 1 });
+});
 function Env(name, opts) {
   class Http {
     constructor(env) {
