@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.2.3
+歪麦霸王餐兑换 · v1.2.4
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.2.4  2026-12-11  结果直接返回服务端 msg，不再自行拼接权益文案与原因说明
 v1.2.3  2026-12-11  按真实抓包校验响应解密链路；活动不存在、已兑换等提示补一句原因
 v1.2.2  2026-12-11  返回结构兼容 JSON 字符串与多层 data；权益类型缺失时按字段兜底，不再打印原始 JSON；已兑换、库存不足等业务提示按提示展示
 v1.2.1  2026-12-11  账号标识改为 openid 脱敏优先，与签到脚本统一；账号去重按 openid 认领
@@ -89,37 +90,30 @@ class UserInfo {
         };
     }
 
-    //统一走加密接口，业务码异常直接抛错（数字/字符串 200 都算成功）
+    //统一走加密接口，只抛网络层错误，业务结果交给调用方展示
     async call(path, payload = {}) {
         const res = await callEncrypted(path, payload, this.headers);
-        const code = `${res?.code ?? res?.resultCode ?? ""}`;
-        debugLog(path.split("/").pop(), { code, msg: res?.msg });
-        if (code && code !== "200" && code !== "0") throw new Error(`${res?.msg || res?.message || "兑换失败，稍后再试"}`);
+        debugLog(path.split("/").pop(), { code: res?.code, msg: res?.msg });
+        if (!res || typeof res !== "object") throw new Error("接口没有返回内容，稍后再试");
         return res;
     }
 
     async exchange() {
         const argCode = (typeof $argument !== "undefined" && $argument?.exchange_code) || "";
         const code = (`${argCode}` || "").trim() || DEFAULT_CODE;
-        let res;
-        try {
-            res = await this.call(Api.exchange, {
-                exchangeCode: code,
-                serviceNoStr: "api_exchange_code",
-                city: this.city
-            });
-        } catch (e) {
-            const msg = `${e?.message || e}`;
-            //已兑换、库存不足这类是业务提示，不算失败，不刷红
-            if (/已兑换|已领取|已参与|重复|库存|口令|无效|不存在/.test(msg)) return `ℹ️ ${softHint(msg)}`;
-            throw e;
-        }
+        const res = await this.call(Api.exchange, {
+            exchangeCode: code,
+            serviceNoStr: "api_exchange_code",
+            city: this.city
+        });
+        //服务端把结果写在哪就展示哪：有 msg 直接用，没有才拼权益字段
+        const bizCode = `${res?.code ?? res?.resultCode ?? ""}`;
+        const msg = `${res?.msg ?? res?.message ?? ""}`.trim();
+        const isOk = !bizCode || bizCode === "200" || bizCode === "0";
+        if (!isOk) return `ℹ️ ${msg || "兑换失败，稍后再试"}`;
+        if (msg && !/^(success|ok|成功)$/i.test(msg)) return `✅ ${msg}`;
         const data = normalizeData(pickData(res));
-        if (!hasReward(data)) {
-            debugLog("兑换返回无权益字段", res);
-            return `ℹ️ 已提交 ｜ 服务端没返回权益明细${res?.msg && `${res.msg}` !== "success" ? `（${res.msg}）` : ""}`;
-        }
-        return exchangeRewardLine(data);
+        return hasReward(data) ? exchangeRewardLine(data) : "✅ 兑换成功";
     }
 }
 
@@ -249,13 +243,6 @@ function exchangeRewardLine(data) {
     if (data.redPackageMoney) parts.push(`多返券 ${data.redPackageMoney} 元`);
     if (parts.length) return `✅ 兑换成功 ｜ ${parts.join("，")}`;
     return `✅ 兑换成功 ｜ 服务端没返回权益类型`;
-}
-
-//业务提示补一句可操作的原因，避免只说「活动不存在」看不出下一步
-function softHint(msg) {
-    if (/活动不存在/.test(msg)) return `${msg}（周三活动未开放，或口令不对）`;
-    if (/已兑换|已领取|已参与/.test(msg)) return `${msg}（本周已兑换过）`;
-    return msg;
 }
 
 //JSON 字符串、双层 JSON 字符串都转成对象
