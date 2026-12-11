@@ -1,16 +1,17 @@
 /*
-歪麦霸王餐 · v1.2.0
+歪麦霸王餐 · v1.3.0
 作者：@WalterYang
 更新时间：2026-12-11
 
 更新内容
+v1.3.0  2026-12-11  周三口令兑换迁出到独立脚本 wmdh.js，本脚本只保留签到
 v1.2.0  2026-12-11  新增周三口令兑换任务，独立定时开关与口令配置，复用现有凭证
 v1.1.1  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
 v1.1.0  2026-12-11  脚本改为本仓库自维护，签到与金币/余额通知按抓包重写
 v1.0.1  2026-12-11  修复账号 ID 类型不一致时重复建号，加载时自动合并重复条目
 v1.0.0  2026-12-11  按抓包重写，自实现 AES/RSA 加解密，每日签到 + 金币/余额通知
 
-使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data；兑换口令在插件「兑换口令」项填写，口令变化时更新
+使用说明：打开 App 进「我的」页面，凭证自动存 wmbwc_data，随后可关闭「获取CK」
 */
 const $ = new Env("歪麦霸王餐");
 const CkName = "wmbwc_data";
@@ -21,10 +22,7 @@ const App = {
     version: "1.1.223",
     baseV2: "https://wmapp-api-v2.waimaimingtang.com/api", //加密接口
     baseV1: "https://wmapp-api.waimaimingtang.com",        //明文接口
-    h5Key: "jnd674751fh6fkgu",                             //H5 固定 AES 密钥（抓凭证 / 兑换）
-    signKey: "asdf545asdf4545d",                            //兑换接口签名密钥
-    exchangeBase: "https://fz-merchant.waimaimingtang.com/api", //兑换口令接口
-    exchangeServiceNo: "api_exchange_code"
+    h5Key: "jnd674751fh6fkgu"                              //H5 固定 AES 密钥（抓凭证）
 };
 
 //接口路径集中管理，新增任务只在这里加一项
@@ -32,8 +30,7 @@ const Api = {
     signStatus: "/bwc/sign-in/status",
     signIn: "/bwc/sign-in/sign",
     earningHome: "/bwc/waimaimt-web-bwc/user/task/earning/home",
-    balance: userId => `/fission/account/balance/${userId}`,
-    exchangeCode: "/api/v2/user/api_exchange_code"
+    balance: userId => `/fission/account/balance/${userId}`
 };
 
 //App 客户端内置的一对 RSA 密钥：请求密钥用公钥包裹，响应密钥用私钥解开
@@ -62,21 +59,6 @@ async function run(users) {
         }
     }
     $.msg($.name, `${users.length} 个账号 ｜ 成功 ${ctx.success} 个`, ctx.lines.join("\n"));
-}
-
-//周三口令兑换流程，串行间隔 2-5 秒
-async function runExchange(users) {
-    for (const user of users) {
-        try {
-            const line = await user.exchange();
-            ctx.success++;
-            emit(`[${user.userName}] ${line}`);
-        } catch (e) {
-            emit(`[${user.userName}] ⛔️ ${e?.message || e}`);
-        }
-        await $.wait(2000 + Math.random() * 3000);
-    }
-    $.msg($.name, `兑换 ｜ ${users.length} 个账号 ｜ 成功 ${ctx.success} 个`, ctx.lines.join("\n"));
 }
 
 /* ------------------------------ 账号 ------------------------------ */
@@ -152,22 +134,6 @@ class UserInfo {
         });
         return bodyObject(res.body).data || {};
     }
-
-    //周三口令兑换（固定 AES 接口）
-    async exchange() {
-        const argCode = (typeof $argument !== "undefined" && $argument?.exchange_code) || "";
-        const code = (`${argCode}` || $.getdata("exchange_code") || "").trim() || "歪麦周三霸王日";
-        const plain = {
-            applicationType: "app",
-            exchangeCode: code,
-            serviceNoStr: App.exchangeServiceNo,
-            city: this.city
-        };
-        const res = await exchangeRequest(this, plain);
-        const obj = parseJson(res.body) || {};
-        if (obj.code === 1) return exchangeRewardLine(unwrapExchangeData(obj.data));
-        throw new Error(obj.message || obj.msg || "兑换失败");
-    }
 }
 
 /* ------------------------------ 请求层 ------------------------------ */
@@ -232,54 +198,6 @@ function unwrap(value) {
         cur = next;
     }
     return cur;
-}
-
-//兑换口令接口：固定 AES 加密请求体，sign = AES(timestamp+nonce)
-async function exchangeRequest(user, plain) {
-    const nonce = randNum(16);
-    const timestamp = Date.now() + "";
-    const sign = B64.encode(Aes.encrypt(Text.utf8(timestamp + nonce), App.signKey));
-    const body = { json: B64.encode(Aes.encrypt(Text.utf8(JSON.stringify(plain)), App.h5Key)) };
-    return rawRequest({
-        method: "POST",
-        url: App.exchangeBase + Api.exchangeCode,
-        headers: {
-            "Content-Type": "application/json",
-            "application": "app",
-            "token": user.token,
-            "nonce": nonce,
-            "timestamp": timestamp,
-            "sign": sign,
-            "appversion": App.version,
-            "Waimai-Accept-Encoding": "gzip"
-        },
-        body: JSON.stringify(body)
-    });
-}
-
-//兑换响应 data 可能是 AES 加密字符串，先解开再解析
-function unwrapExchangeData(data) {
-    if (typeof data === "string" && data) {
-        const dec = Aes.decrypt(data, App.h5Key);
-        return parseJson(dec) || { raw: dec };
-    }
-    return data || {};
-}
-
-// exchangeType：1 会员 2 饭票 3 霸王餐 4 多返券
-function exchangeRewardLine(data) {
-    switch (data.exchangeType) {
-        case 1:
-            return `✅ 兑换成功 ｜ 歪麦会员 ${data.vipDay || 0} 天`;
-        case 2:
-            return `✅ 兑换成功 ｜ 饭票 ${data.ticketNumber || 0} 张`;
-        case 3:
-            return `✅ 兑换成功 ｜ 【${data.shopName || ""}店】霸王餐一份，金额 ${data.returnMoney || 0} 元${data.expiredDate ? `，${data.expiredDate} 后过期` : ""}`;
-        case 4:
-            return `✅ 兑换成功 ｜ ${data.redPackageMoney || 0} 元多返券 ×${data.redPackageNumber || 1}`;
-        default:
-            return `✅ 兑换成功 ｜ ${JSON.stringify(data)}`;
-    }
 }
 
 /* ------------------------------ 加密 ------------------------------ */
@@ -618,12 +536,6 @@ function randStr(n) {
     return s;
 }
 
-function randNum(n) {
-    let s = "";
-    for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 10);
-    return s;
-}
-
 function uuid() {
     return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
         const r = Math.random() * 16 | 0;
@@ -643,9 +555,7 @@ function uuid() {
         $.msg($.name, "⛔️ 没有凭证", "打开 App 进「我的」页面抓一次凭证");
         return;
     }
-    const mode = (typeof $argument !== "undefined" && $argument?.task) ? `${$argument.task}` : "";
-    if (mode === "exchange") await runExchange(users);
-    else await run(users);
+    await run(users);
 })().catch(e => {
     $.msg($.name, "⛔️ 运行出错", `${e?.message || e}`);
 }).finally(() => $.done());
