@@ -105,7 +105,7 @@ function build(headFile, outFile) {
     if (!head) throw new Error(`找不到 ${headFile}`);
     if (head.includes(`\n${MARK}`)) throw new Error("头部脚本里已经带了 Env，不要重复拼接");
     const env = readOr(EnvFile);
-    write(outFile, head.replace(/\s*$/, "\n") + "\n" + env);
+    write(outFile, head.replace(/\s*$/, "\n") + env);
     console.log(`✅ 已生成 ${outFile}`);
 }
 
