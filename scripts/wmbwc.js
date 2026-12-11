@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.4.1
+歪麦霸王餐 · v1.4.2
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.4.2  2026-12-12  会员信息改按 App 报文调用（application: app、body 带 userId），抓凭证时顺带存 userId
 v1.4.1  2026-12-12  签到后顺带领累计签到奖励（7/14/21/28 天档），领到才提示
 v1.4.0  2026-12-12  签到改走金币中心「每日签到得金币」的领取接口，按当天档位领，签完复查
 v1.3.4  2026-12-12  签到后复查状态，签不上就不报成功；签到天数与已签到判断兼容多种字段
@@ -57,6 +58,7 @@ class UserInfo {
         this.index = ++$.userIdx;
         this.token = user.token || "";
         this.userId = user.userId || "";
+        this.cityCode = user.cityCode || "";
         this.innerUid = `${user.innerUid || ""}`;
         this.mobile = `${user.mobile || ""}`;
         this.openid = `${user.openid || ""}`;
@@ -491,6 +493,8 @@ function signTaskLine(d) {
 
 //会员状态：优先实时接口的 vipEndDate，等级名取会员信息接口，凭证快照只兜底
 function memberLine(user, info, live) {
+    //老凭证没存 userId，实时查询调不了，直接提示重抓
+    if (!live && user && !user.userId) return "👑 会员：信息待更新，重新抓一次凭证";
     const flat = flattenObj(info || {});
     const name = pickLevel(flat) || vipTypeName((live && live.vipType) || (user && user.vipType));
     const expire = toTime(live && (live.vipEndDate || live.vipEnd)) || pickExpire(flat) || toTime(user && user.vipEnd);
@@ -593,34 +597,46 @@ function sendMsg(msg) {
     $.msg($.name, $.title, msg);
 }
 
-//用户信息：签名规则取自 App H5 前端，timestamp+nonce 用固定密钥 AES，body 用 H5 固定密钥加密
+//用户信息：App 侧报文，body 是 {"json": AES(参数)}，头里带 sign/nonce/timestamp
 async function fetchUserInfo(user) {
+    if (!user.userId) throw new Error("凭证里没存 userId，重新抓一次凭证");
     const ts = `${Date.now()}`;
     let nonce = "";
-    for (let i = 0; i < 16; i++) nonce += Math.floor(9 * Math.random());
+    for (let i = 0; i < 6; i++) nonce += Math.floor(9 * Math.random());
     const sign = BytesToB64(AesEncrypt(Utf8Bytes(ts + nonce), UserInfoApi.signKey));
-    const body = JSON.stringify({ json: BytesToB64(AesEncrypt(Utf8Bytes("{}"), H5Key)) });
+    const inner = JSON.stringify({
+        serviceNoStr: "api_user_info_one",
+        userId: user.userId,
+        city: user.city || "信阳市"
+    });
+    const body = JSON.stringify({ json: BytesToB64(AesEncrypt(Utf8Bytes(inner), H5Key)) });
     const res = await RawRequest({
         method: "POST",
         url: UserInfoApi.url,
         headers: {
             "content-type": "application/json;charset=UTF-8",
             "accept": "*/*",
-            "application": "h5",
+            "application": "app",
+            "apiversion": "2",
+            "appversion": AppVersion,
+            "appchannel": "App Store",
+            "system": "iOS",
+            "x-device-type": "iOS",
+            "x-device-id": user.deviceId || uuid(),
+            "city": encodeURIComponent(user.city || "信阳市"),
+            "city-code": user.cityCode || "",
+            "waimai-accept-encoding": "gzip",
             "token": user.token,
             "nonce": nonce,
             "timestamp": ts,
-            "sign": sign,
-            "apiversion": "1",
-            "appversion": UserInfoApi.appVersion,
-            "waimai-accept-encoding": "gzip",
-            "city": encodeURIComponent(user.city || "信阳市")
+            "x-fetch-ts": ts,
+            "sign": sign
         },
         body
     });
     const obj = BodyObj(RawBody(res));
     const info = $.toObj(AesDecrypt(obj?.data || "", H5Key));
-    if (!info) throw new Error(`用户信息解析失败（${obj?.code ?? ""}${obj?.msg ? ` ${obj.msg}` : ""}）`);
+    if (!info) throw new Error(`用户信息解析失败（${obj?.code ?? ""}${obj?.message || obj?.msg || ""}）`);
     return info;
 }
 
@@ -664,6 +680,8 @@ async function getCookie() {
     if (innerUid) next.innerUid = innerUid;
     if (phone) next.mobile = phone;
     next.city = params.city || old?.city || "信阳市";
+    if (params.userId) next.userId = `${params.userId}`;
+    if (header["city-code"]) next.cityCode = `${header["city-code"]}`;
     next.deviceId = header["x-device-id"] || old?.deviceId || uuid();
     if (info.nickName) next.userName = `${info.nickName}`.trim();
     //会员到期与等级只有这个接口下发，顺手存下来给通知用

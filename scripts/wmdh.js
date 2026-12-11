@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.2.9
+歪麦霸王餐兑换 · v1.3.0
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.3.0  2026-12-12 兑换后会员信息改按 App 报文实时查询，老凭证缺 userId 时提示重抓；兑换结果以服务端 msg 为准不误报成功
 v1.2.9  2026-12-12  没有兑换内容一律不报成功；空响应、乱码响应按失败提示，不再被当成成功
 v1.2.8  2026-12-12  兑换结果按业务层判定，外层成功内层失败不再误报成功；通知补失败数；会员状态文案与签到脚本统一
 v1.2.7  2026-12-11  会员状态改为实时调用户信息接口，凭证里的到期日只作兜底
@@ -85,6 +86,7 @@ class UserInfo {
     constructor(raw, index) {
         this.token = raw.token || "";
         this.userId = raw.userId || "";
+        this.cityCode = raw.cityCode || "";
         this.innerUid = `${raw.innerUid || ""}`;
         this.openid = `${raw.openid || ""}`;
         this.vipEnd = `${raw.vipEnd || ""}`;
@@ -115,6 +117,9 @@ class UserInfo {
     async call(path, payload = {}) {
         const res = await callEncrypted(path, payload, this.headers);
         debugLog(path.split("/").pop(), { code: res?.code, msg: res?.msg });
+        if (res && typeof res === "object" && `${res.code ?? ""}` === "" && (res.error || res.status >= 500)) {
+            throw new Error(`服务端异常：${res.error || res.status}`);
+        }
         if (!res || typeof res !== "object") throw new Error("接口没有返回可读内容，稍后再试");
         if (!Object.keys(res).length) throw new Error("接口返回为空，稍后再试");
         return res;
@@ -160,7 +165,7 @@ async function callEncrypted(path, payload, headers) {
     const key = randStr(32);
     const wrap = B64.encode(Rsa.encrypt(Text.utf8(B64.encode(Text.utf8(key))), "pub"));
     const cipher = Aes.encrypt(Text.utf8(JSON.stringify(payload)), key);
-    const body = B64.encode(Text.utf8(B64.encode(cipher)));   //抓包实测：base64(base64(密文))
+    const body = B64.encode(cipher);   //与签到脚本一致：密文只套一层 base64
 
     const res = await rawRequest({
         method: "POST",
@@ -226,35 +231,46 @@ function unwrap(value) {
 
 /* ------------------------------ 用户信息 ------------------------------ */
 
-//H5 签名：规则取自 App H5 前端，timestamp+nonce 用固定密钥 AES，响应里的 data 用 H5 固定密钥解
+//用户信息：App 侧报文，body 是 {"json": AES(参数)}，头里带 sign/nonce/timestamp
 async function fetchUserInfo(user) {
+    if (!user.userId) throw new Error("凭证里没存 userId，重新抓一次凭证");
     const ts = `${Date.now()}`;
     let nonce = "";
-    for (let i = 0; i < 16; i++) nonce += Math.floor(9 * Math.random());
+    for (let i = 0; i < 6; i++) nonce += Math.floor(9 * Math.random());
     const sign = B64.encode(Aes.encrypt(Text.utf8(ts + nonce), UserInfoApi.signKey));
-    const body = JSON.stringify({ json: B64.encode(Aes.encrypt(Text.utf8("{}"), UserInfoApi.h5Key)) });
+    const inner = JSON.stringify({
+        serviceNoStr: "api_user_info_one",
+        userId: user.userId,
+        city: user.city || "信阳市"
+    });
+    const body = JSON.stringify({ json: B64.encode(Aes.encrypt(Text.utf8(inner), UserInfoApi.h5Key)) });
     const res = await rawRequest({
         method: "POST",
         url: UserInfoApi.url,
         headers: {
             "content-type": "application/json;charset=UTF-8",
             "accept": "*/*",
-            "application": "h5",
+            "application": "app",
+            "apiversion": "2",
+            "appversion": UserInfoApi.appVersion,
+            "appchannel": "App Store",
+            "system": "iOS",
+            "x-device-type": "iOS",
+            "x-device-id": user.deviceId || uuid(),
+            "city": encodeURIComponent(user.city || "信阳市"),
+            "city-code": user.cityCode || "",
+            "waimai-accept-encoding": "gzip",
             "token": user.token,
             "nonce": nonce,
             "timestamp": ts,
-            "sign": sign,
-            "apiversion": "1",
-            "appversion": UserInfoApi.appVersion,
-            "waimai-accept-encoding": "gzip",
-            "city": encodeURIComponent(user.city || "信阳市")
+            "x-fetch-ts": ts,
+            "sign": sign
         },
         body
     });
-    let outer = parseJson(responseText(res));
-    if (!outer) outer = parseJson(Text.fromUtf8(B64.decode(responseText(res))));
+    const outer = parseJson(responseText(res));
     const info = parseJson(Aes.decrypt(outer?.data || "", UserInfoApi.h5Key));
-    if (!info) throw new Error(`用户信息解析失败（${outer?.code ?? ""}${outer?.msg ? ` ${outer.msg}` : ""}）`);
+    if (!info) throw new Error(`用户信息解析失败（${outer?.code ?? ""}${outer?.message || outer?.msg || ""}）`);
     return info;
 }
 
@@ -621,6 +637,8 @@ function debugLog(tag, payload) {
 
 //会员状态：优先实时接口的 vipEndDate，等级名取会员信息接口，凭证快照只兜底
 function memberLine(user, info, live) {
+    //老凭证没存 userId，实时查询调不了，直接提示重抓
+    if (!live && user && !user.userId) return "👑 会员：信息待更新，重新抓一次凭证";
     const flat = flattenObj(info || {});
     const name = pickLevel(flat) || vipTypeName((live && live.vipType) || (user && user.vipType));
     const expire = toTime(live && (live.vipEndDate || live.vipEnd)) || pickExpire(flat) || toTime(user && user.vipEnd);
