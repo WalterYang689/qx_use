@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.4
+歪麦霸王餐 · v1.4.0
 作者：@WalterYang
 更新时间：2026-12-12
 
 更新内容
+v1.4.0  2026-12-12  签到改走金币中心「每日签到得金币」的领取接口，按当天档位领，签完复查
 v1.3.4  2026-12-12  签到后复查状态，签不上就不报成功；签到天数与已签到判断兼容多种字段
 v1.3.3  2026-12-12  会员状态改成一行说清：会员类型、到期时间、剩余或过期天数
 v1.3.2  2026-12-11  会员状态改为每次任务实时调用户信息接口，抓凭证时的快照只作兜底
@@ -78,32 +79,55 @@ class UserInfo {
             'token': this.token
         };
         this.fetch = async (path, body = {}) => {
-            const res = await EncryptedCall(path, body, this.headers);
-            debug({ code: res?.code, msg: res?.msg }, path.substring(path.lastIndexOf('/') + 1));
+            const res = await this.raw(path, body);
             if (res?.code != 200) throw new Error(res?.msg || `接口没有返回内容，稍后再试`);
             return res;
         }
-    }
-    //签到状态
-    async signStatus() {
-        const res = await this.fetch(`/bwc/sign-in/status`);
-        return res?.data || {};
-    }
-    //签到
-    async sign() {
-        const st = await this.signStatus();
-        const before = signDays(st);
-        if (signedToday(st)) return `✨ 今日已签到 ｜ 连续 ${before} 天`;
-        //服务端说成功也不算数，签到后再查一次状态，确认真的签上了
-        const res = await this.fetch(`/bwc/sign-in/sign`);
-        const st2 = await this.signStatus();
-        const days = signDays(st2) || before;
-        if (!signedToday(st2) && days <= before) {
-            const msg = `${res?.msg ?? res?.message ?? ""}`.trim();
-            throw new Error(msg && !/成功/.test(msg) ? msg : "签到没有生效，App 里仍显示未签到");
+        //原样返回业务体，签到这类要用业务码区分已签到/未开始
+        this.raw = async (path, body = {}) => {
+            const res = await EncryptedCall(path, body, this.headers);
+            debug({ code: res?.code, msg: res?.msg }, path.substring(path.lastIndexOf('/') + 1));
+            return res;
         }
-        const exp = res?.data?.expGained;
-        return `✅ 签到成功${exp ? ` +${exp} 经验` : ""} ｜ 连续 ${days} 天`;
+    }
+    //签到：金币中心的「每日签到得金币」，按当天档位领取
+    async sign() {
+        const task = await this.signTask();
+        const days = Number(task.continuousSignInDays) || 0;
+        const item = todaySlot(task);
+        if (isSlotSigned(item)) return `✨ 今日已签到 ｜ 连续 ${days} 天`;
+        if (!item) throw new Error("签到任务里没有今天的档位，稍后再试");
+        const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
+            taskId: task.id,
+            taskKey: task.taskKey,
+            taskAwardType: task.taskAwardType,
+            sort: item.sort
+        });
+        const code = `${res?.code ?? ""}`;
+        if (code === "4302") return `✨ 今日已签到 ｜ 连续 ${days} 天`;
+        if (code !== "200") throw new Error(`${res?.msg ?? ""}`.trim() || `签到失败（${code || "无返回"}）`);
+        //领完再查一次，确认状态和天数
+        let daysAfter = days;
+        try {
+            const again = await this.signTask();
+            daysAfter = Number(again.continuousSignInDays) || days;
+            if (!isSlotSigned(todaySlot(again))) throw new Error("签到没有生效，App 里仍显示未签到");
+        } catch (e) {
+            if (/没有生效/.test(`${e?.message || e}`)) throw e;
+        }
+        const got = `${res?.data?.rewardValue ?? ""}`.trim();
+        const boost = `${res?.data?.boostRewardValue ?? ""}`.trim();
+        const bonus = boost && boost !== "0" ? `（含加成 ${boost}）` : "";
+        return `✅ 签到成功${got ? ` +${got} 金币${bonus}` : ""} ｜ 连续 ${daysAfter} 天`;
+    }
+
+    //拉签到任务，找不到直接报错
+    async signTask() {
+        const home = await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/home`);
+        const list = home?.data?.signInTaskList || [];
+        const task = list.find(t => t.taskKey === "daily_sign_in") || list[0];
+        if (!task) throw new Error("没有找到每日签到任务，App 里看一眼是否下线");
+        return task;
     }
     //金币（签到后输出，一个账号一段）
     async account(signLine) {
@@ -406,26 +430,21 @@ function num(v) {
     return isNaN(n) ? `${v}` : n.toFixed(2);
 }
 //每日签到金币任务进度
-//今日是否已签到：字段名各版本不一样，按关键词扫布尔值；都没命中返回 false
-function signedToday(data) {
-    const flat = flattenObj(data || {});
-    for (const [k, v] of Object.entries(flat)) {
-        if (!/sign|qiandao/.test(k)) continue;
-        if (!/today|daily|current|status|^is|signed/.test(k)) continue;
-        const s = `${v}`.toLowerCase();
-        if (v === true || v === 1 || s === "true" || s === "y" || /^(signed|signed_in|yes)$/.test(s)) return true;
-    }
-    return false;
+//今天的日期，跟 signDate 对齐
+function dateStr(d = new Date()) {
+    const pad = n => `${n}`.padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-//连续签到天数，几个常见字段名都试
-function signDays(data) {
-    const flat = flattenObj(data || {});
-    for (const k of ["cumulativedays", "continuoussignindays", "continuitydays", "signdays", "signindays", "signcount", "continuity"]) {
-        const n = Number(flat[k]);
-        if (!isNaN(n) && n > 0) return n;
-    }
-    return 0;
+//签到任务里今天那一档
+function todaySlot(task) {
+    return (task?.rewardList || []).find(x => `${x.signDate}` === dateStr()) || null;
+}
+
+//rewardStatus：2 已签到，4 未签到已过期，0 未开始；joinFlag 为 true 也表示已签
+function isSlotSigned(item) {
+    if (!item) return false;
+    return item.joinFlag === true || `${item.rewardStatus}` === "2";
 }
 
 function signTaskLine(d) {
