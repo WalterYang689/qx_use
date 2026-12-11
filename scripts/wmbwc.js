@@ -155,7 +155,8 @@ class UserInfo {
 
     //周三口令兑换（固定 AES 接口）
     async exchange() {
-        const code = ($.getdata("exchange_code") || "").trim() || "歪麦周三霸王日";
+        const argCode = (typeof $argument !== "undefined" && $argument?.exchange_code) || "";
+        const code = (`${argCode}` || $.getdata("exchange_code") || "").trim() || "歪麦周三霸王日";
         const plain = {
             applicationType: "app",
             exchangeCode: code,
@@ -642,7 +643,7 @@ function uuid() {
         $.msg($.name, "⛔️ 没有凭证", "打开 App 进「我的」页面抓一次凭证");
         return;
     }
-    const mode = typeof $argument !== "undefined" ? `${$argument}` : "";
+    const mode = (typeof $argument !== "undefined" && $argument?.task) ? `${$argument.task}` : "";
     if (mode === "exchange") await runExchange(users);
     else await run(users);
 })().catch(e => {
