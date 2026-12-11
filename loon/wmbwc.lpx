@@ -1,16 +1,17 @@
 #!name= 歪麦霸王餐
-#!desc= 歪麦霸王餐每日签到领金币
+#!desc= 歪麦霸王餐每日签到，含周三口令兑换
 #!author= @WalterYang
 #!homepage= https://github.com/WalterYang689/
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-11
-#!version= 1.1.1
+#!version= 1.2.0
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 #
 # 更新说明
+# 1.2.0  2026-12-11  新增周三口令兑换任务，独立定时开关与口令配置，复用现有凭证
 # 1.1.1  2026-12-11  脚本修复账号 ID 类型不一致时重复建号，历史重复条目自动合并
 # 1.1.0  2026-12-11  脚本改为本仓库自维护，签到与金币/余额通知按抓包重写
 # 1.0.1  2026-12-10  精简插件描述
@@ -20,9 +21,15 @@
 
 cookie_enable = switch,true,tag=获取CK,desc=打开 App 进「我的」抓账号，抓完可关
 
-task_enable = switch,true,tag=定时任务
+task_enable = switch,true,tag=签到定时任务
 
 cron_time = input,"20 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:20
+
+exchange_enable = switch,true,tag=兑换定时任务
+
+exchange_cron = input,"30 9 * * 3",tag=兑换时间,desc=五段 cron 表达式，默认每周三 09:30
+
+exchange_code = input,"",tag=兑换口令,desc=周三兑换口令，口令变化时在此更新，留空用脚本默认值
 
 [Script]
 
@@ -30,8 +37,13 @@ cron_time = input,"20 9 * * *",tag=签到时间,desc=五段 cron 表达式，默
 request if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/user\/api_user_info_one/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
 
 # 每日自动签到
-cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${task_enable}, tag="歪麦签到", timeout=300
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${task_enable}, tag="歪麦签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=300
+
+# 每周三口令兑换
+cron ${exchange_cron} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js", "exchange") with enable=${exchange_enable}, tag="歪麦兑换", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png", timeout=120
 
 [MITM]
 
-hostname = wmapp-api.waimaimingtang.com
+hostname = wmapp-api.waimaimingtang.com, fz-merchant.waimaimingtang.com
+
+[End of file.]
