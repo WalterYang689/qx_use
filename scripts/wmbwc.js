@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐 · v1.3.2
+歪麦霸王餐 · v1.3.3
 作者：@WalterYang
-更新时间：2026-12-11
+更新时间：2026-12-12
 
 更新内容
+v1.3.3  2026-12-12  会员状态改成一行说清：会员类型、到期时间、剩余或过期天数
 v1.3.2  2026-12-11  会员状态改为每次任务实时调用户信息接口，抓凭证时的快照只作兜底
 v1.3.1  2026-12-11  会员到期改取用户信息接口的 vipEndDate，抓凭证时一并留存；等级回退到会员信息接口
 v1.3.0  2026-12-11  签到后补一条会员状态：等级、到期日、剩余天数
@@ -409,22 +410,35 @@ function signTaskLine(d) {
     return parts.join(" ｜ ");
 }
 
-//会员状态：接口字段名不固定，按关键字挑到期时间，取不到就不显示，不硬凑
+//会员状态：优先实时接口的 vipEndDate，等级名取会员信息接口，凭证快照只兜底
 function memberLine(user, info, live) {
     const flat = flattenObj(info || {});
-    const level = pickLevel(flat);
+    const name = pickLevel(flat) || vipTypeName((live && live.vipType) || (user && user.vipType));
     const expire = toTime(live && (live.vipEndDate || live.vipEnd)) || pickExpire(flat) || toTime(user && user.vipEnd);
     const days = pickDays(flat);
-    const parts = [];
-    if (level) parts.push(`会员 ${level}`);
-    if (expire) {
-        const left = Math.ceil((expire - Date.now()) / 86400000);
-        parts.push(`${fmtDate(expire)} 到期`);
-        parts.push(left > 0 ? `剩 ${left} 天` : "已过期");
-    } else if (days !== null) {
-        parts.push(days > 0 ? `剩 ${days} 天` : "已过期");
+    const head = name ? `👑 会员：${name}` : "👑 会员";
+    if (!expire) {
+        if (days === null) return name ? `${head} ｜ 到期时间未知` : "👑 会员：未查到会员信息";
+        return `${head} ｜ ${days > 0 ? `剩余 ${days} 天` : "已过期"}`;
     }
-    return parts.join(" ｜ ");
+    const left = Math.ceil((expire - Date.now()) / 86400000);
+    if (left > 0) return `${head} ｜ 到期 ${fmtDateTime(expire)} ｜ 剩余 ${left} 天`;
+    const over = Math.floor((Date.now() - expire) / 86400000);
+    return `${head} ｜ 到期 ${fmtDateTime(expire)} ｜ 已过期${over > 1 ? ` ${over} 天` : ""}`;
+}
+
+//vipType 兜个中文名，接口没下发等级名时不至于空着
+function vipTypeName(v) {
+    const s = `${v || ""}`.trim().toLowerCase();
+    if (!s) return "";
+    if (s === "common_user" || s === "commonuser") return "普通用户";
+    return /vip|member/.test(s) ? "会员" : "";
+}
+
+function fmtDateTime(ms) {
+    const d = new Date(ms);
+    const pad = n => `${n}`.padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 //嵌套对象摊平成 小写键 → 值，只留标量

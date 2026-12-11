@@ -1,9 +1,10 @@
 /*
-歪麦霸王餐兑换 · v1.2.7
+歪麦霸王餐兑换 · v1.2.8
 作者：@WalterYang
-更新时间：2026-12-11
+更新时间：2026-12-12
 
 更新内容
+v1.2.8  2026-12-12  兑换结果按业务层判定，外层成功内层失败不再误报成功；通知补失败数；会员状态文案与签到脚本统一
 v1.2.7  2026-12-11  会员状态改为实时调用户信息接口，凭证里的到期日只作兜底
 v1.2.6  2026-12-11  会员到期改取凭证里留存的 vipEndDate，等级回退到会员信息接口
 v1.2.5  2026-12-11  兑换后补一条会员状态：等级、到期日、剩余天数
@@ -59,19 +60,22 @@ const ctx = {
 
 //周三口令兑换，串行间隔 2-5 秒
 async function run(users) {
+    let fail = 0;
     for (const user of users) {
         try {
-            const line = await user.exchange();
-            if (`${line}`.includes("✅")) ctx.success++;
-            emit(`[${accountName(user)}] ${line}`);
+            const r = await user.exchange();
+            r.ok ? ctx.success++ : fail++;
+            emit(`[${accountName(user)}] ${r.text}`);
             const vip = memberLine(user, await user.member(), await user.userInfo());
             if (vip) emit(vip);
         } catch (e) {
+            fail++;
             emit(`[${accountName(user)}] ⛔️ ${e?.message || e}`);
         }
         await $.wait(2000 + Math.random() * 3000);
     }
-    $.msg($.name, `兑换 ｜ ${users.length} 个账号 ｜ 成功 ${ctx.success} 个`, ctx.lines.join("\n"));
+    const summary = `共 ${users.length} 个账号,成功 ${ctx.success} 个${fail ? `,失败 ${fail} 个` : ""}`;
+    $.msg($.name, summary, ctx.lines.join("\n"));
 }
 
 /* ------------------------------ 账号 ------------------------------ */
@@ -122,14 +126,7 @@ class UserInfo {
             serviceNoStr: "api_exchange_code",
             city: this.city
         });
-        //服务端把结果写在哪就展示哪：有 msg 直接用，没有才拼权益字段
-        const bizCode = `${res?.code ?? res?.resultCode ?? ""}`;
-        const msg = `${res?.msg ?? res?.message ?? ""}`.trim();
-        const isOk = !bizCode || bizCode === "200" || bizCode === "0";
-        if (!isOk) return `ℹ️ ${msg || "兑换失败，稍后再试"}`;
-        if (msg && !/^(success|ok|成功)$/i.test(msg)) return `✅ ${msg}`;
-        const data = normalizeData(pickData(res));
-        return hasReward(data) ? exchangeRewardLine(data) : "✅ 兑换成功";
+        return exchangeResult(res);
     }
 
     //实时用户信息（含会员到期），失败返回空对象
@@ -257,6 +254,37 @@ async function fetchUserInfo(user) {
     const info = parseJson(Aes.decrypt(outer?.data || "", UserInfoApi.h5Key));
     if (!info) throw new Error(`用户信息解析失败（${outer?.code ?? ""}${outer?.msg ? ` ${outer.msg}` : ""}）`);
     return info;
+}
+
+/* ------------------------------ 兑换结果 ------------------------------ */
+
+//业务结果可能在外层，也可能在 data 里再包一层；从内往外找第一个带 code 或 msg 的层
+function businessLayer(res) {
+    const layers = [];
+    let cur = res;
+    for (let i = 0; i < 4 && cur && typeof cur === "object"; i++) {
+        layers.push(cur);
+        cur = toObjDeep(cur.data);
+    }
+    for (let i = layers.length - 1; i >= 0; i--) {
+        const l = layers[i];
+        const code = l.code ?? l.resultCode;
+        const msg = `${l.msg ?? l.message ?? ""}`.trim();
+        if (msg || (code !== undefined && code !== null && `${code}`.trim() !== "")) return l;
+    }
+    return res && typeof res === "object" ? res : {};
+}
+
+//只认业务层的 code 和 msg：失败就照服务端原话，成功才看权益字段
+function exchangeResult(res) {
+    const biz = businessLayer(res);
+    const code = `${biz.code ?? biz.resultCode ?? ""}`.trim();
+    const msg = `${biz.msg ?? biz.message ?? ""}`.trim();
+    const ok = !code || code === "200" || code === "0";
+    if (!ok) return { ok: false, text: `ℹ️ ${msg || `兑换失败（${code}）`}` };
+    if (msg && !/^(success|ok|成功)$/i.test(msg)) return { ok: true, text: `✅ ${msg}` };
+    const data = normalizeData(pickData(biz));
+    return { ok: true, text: hasReward(data) ? exchangeRewardLine(data) : "✅ 兑换成功" };
 }
 
 /* ------------------------------ 奖励文案 ------------------------------ */
@@ -581,22 +609,35 @@ function debugLog(tag, payload) {
 
 /* ------------------------------ 工具 ------------------------------ */
 
-//会员状态：接口字段名不固定，按关键字挑到期时间，取不到就不显示，不硬凑
+//会员状态：优先实时接口的 vipEndDate，等级名取会员信息接口，凭证快照只兜底
 function memberLine(user, info, live) {
     const flat = flattenObj(info || {});
-    const level = pickLevel(flat);
+    const name = pickLevel(flat) || vipTypeName((live && live.vipType) || (user && user.vipType));
     const expire = toTime(live && (live.vipEndDate || live.vipEnd)) || pickExpire(flat) || toTime(user && user.vipEnd);
     const days = pickDays(flat);
-    const parts = [];
-    if (level) parts.push(`会员 ${level}`);
-    if (expire) {
-        const left = Math.ceil((expire - Date.now()) / 86400000);
-        parts.push(`${fmtDate(expire)} 到期`);
-        parts.push(left > 0 ? `剩 ${left} 天` : "已过期");
-    } else if (days !== null) {
-        parts.push(days > 0 ? `剩 ${days} 天` : "已过期");
+    const head = name ? `👑 会员：${name}` : "👑 会员";
+    if (!expire) {
+        if (days === null) return name ? `${head} ｜ 到期时间未知` : "👑 会员：未查到会员信息";
+        return `${head} ｜ ${days > 0 ? `剩余 ${days} 天` : "已过期"}`;
     }
-    return parts.join(" ｜ ");
+    const left = Math.ceil((expire - Date.now()) / 86400000);
+    if (left > 0) return `${head} ｜ 到期 ${fmtDateTime(expire)} ｜ 剩余 ${left} 天`;
+    const over = Math.floor((Date.now() - expire) / 86400000);
+    return `${head} ｜ 到期 ${fmtDateTime(expire)} ｜ 已过期${over > 1 ? ` ${over} 天` : ""}`;
+}
+
+//vipType 兜个中文名，接口没下发等级名时不至于空着
+function vipTypeName(v) {
+    const s = `${v || ""}`.trim().toLowerCase();
+    if (!s) return "";
+    if (s === "common_user" || s === "commonuser") return "普通用户";
+    return /vip|member/.test(s) ? "会员" : "";
+}
+
+function fmtDateTime(ms) {
+    const d = new Date(ms);
+    const pad = n => `${n}`.padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 //嵌套对象摊平成 小写键 → 值，只留标量
