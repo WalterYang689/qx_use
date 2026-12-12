@@ -4,6 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 14:10  失败行统一错误表情：签到失败、奖励没领用 ⛔️，不再用 ℹ️/😵
 2026-12-12 09:02  空凭证过滤，账号间加串行间隔，错误与无凭证通知接入 sendNotify，金额兜底与可选链对齐，调试变量名修正
 2026-12-12 08:37  内嵌 Env 统一标准版，请求层改 Promise 风格 $.http，通知接入 sendNotify，修复回调卡住，兼容 Node / 青龙环境
 2026-12-12 03:27  通知按账号分段、一字段一行，图标统一走调色板
@@ -43,7 +44,7 @@ async function main() {
         } catch (e) {
             if ($.notifyMsg.length) DoubleLog("");
             DoubleLog(`${icon("account")} [${accountName(user)}]`);
-            DoubleLog(`${icon("sad")} 签到失败：${e?.message || e}`);
+            DoubleLog(`${icon("error")} 签到失败：${e?.message || e}`);
         }
         await $.wait(1500 + Math.random() * 1500);
     }
@@ -147,7 +148,7 @@ class UserInfo {
                     const items = (t.rewardItems || []).map(x => `${x.rewardName}+${x.rewardAmount}`).join("、");
                     this.rewardLines.push(`${icon("gift")} 累计签到 ${t.cumulativeDays} 天奖励已领${items ? `：${items}` : ""}`);
                 } else if (!/已领|重复/.test(`${r?.msg || ""}`)) {
-                    this.rewardLines.push(`${icon("info")} 累计 ${t.cumulativeDays} 天奖励没领到：${`${r?.msg || ""}`.trim() || `错误码 ${r?.code ?? "无"}`}`);
+                    this.rewardLines.push(`${icon("error")} 累计 ${t.cumulativeDays} 天奖励没领到：${`${r?.msg || ""}`.trim() || `错误码 ${r?.code ?? "无"}`}`);
                 }
                 await $.wait(1500);
             }
