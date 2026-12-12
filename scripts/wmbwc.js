@@ -4,8 +4,6 @@
 更新时间：2026-12-12
 
 更新内容
-2026-12-12 11:10  任务领取拆为独立定时入口，按参数区分签到/领任务，签到不再夹带领任务
-2026-12-12 10:55  任务中心遍历待领取档位自动领取，未解锁档位提示解锁时间与倒计时；只领可领状态，未完成/未解锁/已领自动跳过
 2026-12-12 09:02  空凭证过滤，账号间加串行间隔，错误与无凭证通知接入 sendNotify，金额兜底与可选链对齐，调试变量名修正
 2026-12-12 08:37  内嵌 Env 统一标准版，请求层改 Promise 风格 $.http，通知接入 sendNotify，修复回调卡住，兼容 Node / 青龙环境
 2026-12-12 03:27  通知按账号分段、一字段一行，图标统一走调色板
@@ -34,34 +32,18 @@ const UserInfoApi = {
 };
 let Keys = null;
 
-//入口模式：签到 sign（默认）/ 任务领取 reward；$argument 可能是对象或 Raw String JSON
-function readMode() {
-    const raw = typeof $argument !== "undefined" ? $argument : null;
-    if (!raw) return "sign";
-    if (typeof raw === "string") {
-        try { return JSON.parse(raw).mode || "sign"; } catch (e) { return "sign"; }
-    }
-    return raw.mode || "sign";
-}
-
 //------------------------------------------
 async function main() {
     Keys = loadKeys();
-    const mode = readMode();
     for (let user of $.userList) {
         try {
-            if (mode === "reward") {
-                await user.runReward();
-            } else {
-                const signLine = await user.sign();
-                await user.account(signLine);
-            }
+            const signLine = await user.sign();
+            await user.account(signLine);
             $.succCount++;
         } catch (e) {
             if ($.notifyMsg.length) DoubleLog("");
             DoubleLog(`${icon("account")} [${accountName(user)}]`);
-            const label = mode === "reward" ? "任务领取失败" : "签到失败";
-            DoubleLog(`${icon("sad")} ${label}：${e?.message || e}`);
+            DoubleLog(`${icon("sad")} 签到失败：${e?.message || e}`);
         }
         await $.wait(1500 + Math.random() * 1500);
     }
@@ -86,7 +68,6 @@ class UserInfo {
         this.city = user.city || "信阳市";
         this.deviceId = user.deviceId || uuid();
         this.home = null;
-        this.moreRewardLines = [];
         this.headers = {
             'content-type': `application/json;charset=UTF-8`,
             'accept': `*/*`,
@@ -192,63 +173,6 @@ class UserInfo {
         const task = list.find(t => t.taskKey === "daily_sign_in") || list[0];
         if (!task) throw new Error("没有找到每日签到任务，App 里看一眼是否下线");
         return task;
-    }
-
-    //领取任务中心里待领取的奖励（看视频、逛商城、拆红包等），只领状态为可领的档位
-    async claimMoreTasks() {
-        this.moreRewardLines = [];
-        const home = await this.taskHome();
-        const tasks = [].concat(home.moreTaskList || [], home.newUserTaskList || []);
-        for (const task of tasks) {
-            const slots = task.rewardList || [];
-            const claimable = slots.filter(x => `${x.rewardStatus}` === "1");
-            for (const slot of claimable) {
-                try {
-                    const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
-                        taskId: task.id,
-                        taskKey: task.taskKey,
-                        taskAwardType: task.taskAwardType,
-                        sort: slot.sort
-                    });
-                    const code = `${res?.code ?? ""}`;
-                    const got = `${res?.data?.rewardValue ?? ""}`.trim();
-                    if (code === "200") {
-                        this.moreRewardLines.push(`${icon("gift")} ${task.taskName} 已领${got ? `：+${got} 金币` : ""}`);
-                    } else if (!/已领|重复/.test(`${res?.msg || ""}`)) {
-                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${`${res?.msg || ""}`.trim() || `错误码 ${code || "无"}`}`);
-                    }
-                } catch (e) {
-                    this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${e?.message || e}`);
-                }
-                await $.wait(1500);
-            }
-            //未到点档位：只提示解锁时间和倒计时，不挂起等待，靠后续定时触发再来领
-            const pending = slots.find(x => `${x.rewardStatus}` === "0");
-            if (pending && task.unlockTime) {
-                const unlock = parseTaskTime(task.unlockTime);
-                if (!isNaN(unlock)) {
-                    const slotName = pending.slotName || `第${pending.sort}档`;
-                    const remain = unlock - Date.now();
-                    if (remain > 0) {
-                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName} ${slotName} ${fmtUnlock(unlock)} 解锁（剩 ${fmtRemain(remain)}）`);
-                    } else {
-                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName} ${slotName} 已到点，稍后再试`);
-                    }
-                }
-            }
-        }
-        return this.moreRewardLines;
-    }
-
-    //任务领取入口：只领任务中心可领奖励并出余额，不做签到
-    async runReward() {
-        await this.claimMoreTasks();
-        const earn = await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/gold/summary`);
-        const d = earn?.data || {};
-        if ($.notifyMsg.length) DoubleLog("");
-        DoubleLog(`${icon("account")} [${accountName(this)}]`);
-        for (const line of this.moreRewardLines || []) DoubleLog(line);
-        DoubleLog(`${icon("coin")} 金币余额：${num(d.availableGold)}`);
     }
 
     //金币（签到后输出，一个账号一段，一个字段一行）
@@ -557,30 +481,6 @@ function num(v) {
 function dateStr(d = new Date()) {
     const pad = n => `${n}`.padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-//解析任务解锁时间（本地时间字符串），iOS 用 / 分隔
-function parseTaskTime(str) {
-    if (!str) return NaN;
-    const s = `${str}`.trim();
-    if (/^\d+$/.test(s)) return Number(s);
-    return new Date(s.replace(/-/g, "/")).getTime();
-}
-
-//解锁时刻展示：同日只显时分，跨天显月日时分
-function fmtUnlock(ms) {
-    const d = new Date(ms);
-    const pad = n => `${n}`.padStart(2, "0");
-    const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    return dateStr(d) === dateStr() ? hm : `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
-}
-
-//剩余时长：小于 1 小时显分钟，否则显小时+分钟
-function fmtRemain(ms) {
-    const total = Math.max(0, Math.ceil(ms / 60000));
-    if (total < 60) return `${total} 分钟`;
-    const h = Math.floor(total / 60), m = total % 60;
-    return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
 }
 
 //签到任务里今天那一档

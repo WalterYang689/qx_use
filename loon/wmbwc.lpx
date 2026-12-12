@@ -42,10 +42,10 @@ exchange_code = input,"",tag=兑换口令,desc=周三兑换口令，口令变化
 response if ${url} ~= /^https:\/\/wmapp-api\.waimaimingtang\.com\/api\/api\/v2\/user\/api_user_info_one/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${cookie_enable}, tag="歪麦Cookie", timeout=30, requires_body=true
 
 # 每日自动签到
-cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js", `{"mode":"sign"}`) with enable=${task_enable}, tag="歪麦签到", timeout=300
+cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js") with enable=${task_enable}, tag="歪麦签到", timeout=300
 
-# 任务中心可领奖励自动领取（独立定时，与签到分开）
-cron ${reward_cron} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmbwc.js", `{"mode":"reward"}`) with enable=${reward_enable}, tag="歪麦任务领取", timeout=300
+# 任务中心可领奖励自动领取（独立脚本，与签到分开）
+cron ${reward_cron} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmrw.js") with enable=${reward_enable}, tag="歪麦任务领取", timeout=300
 
 # 每周三口令兑换，复用同一份凭证
 cron ${exchange_cron} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/wmdh.js", {${exchange_code}}) with enable=${exchange_enable}, tag="歪麦兑换", timeout=120
