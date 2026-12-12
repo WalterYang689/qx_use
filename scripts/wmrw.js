@@ -6,6 +6,7 @@
 更新内容
 2026-12-12 13:05  对照 H5 源码修正领取请求：领前取 st 并随请求带上，body 改为 taskKey/taskId/sort/platformSource/st，去掉 taskAwardType，成功提示加成奖励
 2026-12-12 13:25  4306 一并归入暂不可领（行为未完成或冷却中），与 4302 同作中性提示并透出后端文案
+2026-12-12 13:40  通知各任务行附带进度（已完成/目标次数），无目标次数的任务不显示
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
 2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
 2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224；nowCount 为已领次数不作过滤，首档可领统一交后端响应判定
@@ -115,6 +116,7 @@ class UserInfo {
         const tasks = [].concat(home.moreTaskList || [], home.newUserTaskList || []);
         for (const task of tasks) {
             const slots = task.rewardList || [];
+            const prog = fmtProgress(task);
             // status=1 即待领取档；首档可领与已领次数无关，交由后端响应判定 200/4302
             const claimable = slots.filter(x => `${x.rewardStatus}` === "1");
             for (const slot of claimable) {
@@ -132,17 +134,17 @@ class UserInfo {
                     const msg = `${res?.msg || ""}`.trim();
                     if (code === "200") {
                         const boostTxt = boost ? `（加成 +${boost}）` : "";
-                        this.moreRewardLines.push(`${icon("gift")} ${task.taskName} 已领${got ? `：+${got} 金币` : ""}${boostTxt}`);
+                        this.moreRewardLines.push(`${icon("gift")} ${task.taskName}${prog} 已领${got ? `：+${got} 金币` : ""}${boostTxt}`);
                     } else if (["4302", "4306"].includes(code)) {
                         // 4302 重复/参数问题；4306 行为未完成或处于冷却期，均属业务条件暂不满足
-                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 暂不可领${msg ? `：${msg}` : `（${code}）`}`);
+                        this.moreRewardLines.push(`${icon("info")} ${task.taskName}${prog} 暂不可领${msg ? `：${msg}` : `（${code}）`}`);
                     } else if (/已领|重复/.test(msg)) {
-                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 已领取过，跳过`);
+                        this.moreRewardLines.push(`${icon("info")} ${task.taskName}${prog} 已领取过，跳过`);
                     } else {
-                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${msg || `错误码 ${code || "无"}`}`);
+                        this.moreRewardLines.push(`${icon("info")} ${task.taskName}${prog} 没领到：${msg || `错误码 ${code || "无"}`}`);
                     }
                 } catch (e) {
-                    this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${e?.message || e}`);
+                    this.moreRewardLines.push(`${icon("info")} ${task.taskName}${prog} 没领到：${e?.message || e}`);
                 }
                 await $.wait(1500);
             }
@@ -154,9 +156,9 @@ class UserInfo {
                     const slotName = pending.slotName || `第${pending.sort}档`;
                     const remain = unlock - Date.now();
                     if (remain > 0) {
-                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName} ${slotName} ${fmtUnlock(unlock)} 解锁（剩 ${fmtRemain(remain)}）`);
+                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName}${prog} ${slotName} ${fmtUnlock(unlock)} 解锁（剩 ${fmtRemain(remain)}）`);
                     } else {
-                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName} ${slotName} 已到点，稍后再试`);
+                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName}${prog} ${slotName} 已到点，稍后再试`);
                     }
                 }
             }
@@ -472,6 +474,13 @@ function fmtRemain(ms) {
     if (total < 60) return `${total} 分钟`;
     const h = Math.floor(total / 60), m = total % 60;
     return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+}
+
+//任务进度：已完成次数/目标次数，无目标不显示
+function fmtProgress(task) {
+    const n = Number(task.nowCount), t = Number(task.targetCount);
+    if (!t || isNaN(n)) return "";
+    return ` ${n}/${t}`;
 }
 
 //签到任务里今天那一档
