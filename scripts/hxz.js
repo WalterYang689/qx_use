@@ -4,7 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
-2026-12-12  上线：每日签到，查询花花币余额；uid 取自会员中心响应，作为账号唯一标识与通知展示
+2026-12-12  上线：每日签到，查询花花币余额；凭证按 uid 映射存储，uid 作键、token 及附带参数作值
 
 使用说明：打开花小猪 App 进「会员中心 / 签到」页，凭证自动存 hxz_data，随后可关闭「获取CK」
 */
@@ -33,7 +33,7 @@ const ctx = {
     users: [],
     lines: [],
     success: 0,
-    saved: dedupeList(parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || []),
+    saved: loadStore(),
     debug: `${($.isNode() ? process.env.IS_DEBUG : $.getdata("is_debug")) || "false"}` === "true"
 };
 
@@ -59,10 +59,10 @@ async function run(users) {
 /* ------------------------------ 账号 ------------------------------ */
 
 class User {
-    constructor(raw, index) {
+    constructor(key, raw, index) {
         this.index = index;
+        this.uid = key || "";
         this.token = raw.token || "";
-        this.uid = raw.uid || "";
         this.openId = raw.openId || "";
         this.xpsid = raw.xpsid || "";
         this.xoid = raw.xoid || "";
@@ -298,11 +298,10 @@ async function saveCredential() {
     const token = decodeOnce(q.token || bodyObj.token || respObj.ticket || respObj.token || "");
     if (!token) throw new Error("没拿到凭证，确认 MITM 已开启并重进签到页");
 
-    const envInner = parseJson(bodyObj.env) || {};
-    const rec = {
+    const uid = respData?.uid || "";
+    const entry = {
         token,
-        uid: respData?.uid || "",
-        openId: envInner.openId || "",
+        openId: (parseJson(bodyObj.env) || {}).openId || "",
         xpsid: q.xpsid || bodyObj.xpsid || "",
         xoid: q.xoid || bodyObj.xoid || "",
         dchn: q.dchn || bodyObj.dchn || "P8Db3nx",
@@ -314,25 +313,25 @@ async function saveCredential() {
         lat: q.lat || bodyObj.lat || ""
     };
 
-    //账号唯一标识以 uid 为准；暂无 uid 时回退 token 匹配，匹配不上才新增
-    let old = null;
-    if (rec.uid) old = ctx.saved.find(e => e.uid === rec.uid) || null;
-    if (!old) old = ctx.saved.find(e => e.token === token) || null;
-    const isUpdate = !!old;
+    //定位已有记录：uid 优先，token 兜底；匹配不上才新增
+    let key = uid ? Object.keys(ctx.saved).find(k => k === uid) : null;
+    if (!key) key = Object.keys(ctx.saved).find(k => ctx.saved[k]?.token === token);
+    const isUpdate = !!key;
 
-    //已有的标识不被空值覆盖
-    if (old) {
-        rec.uid = rec.uid || old.uid;
-        rec.openId = rec.openId || old.openId;
-        Object.assign(old, rec);
+    if (uid) {
+        const old = (key && ctx.saved[key]) || {};
+        ctx.saved[uid] = mergeEntry(old, entry);
+        if (key && key !== uid) delete ctx.saved[key];
     } else {
-        ctx.saved.push(rec);
+        if (!key) key = `token:${token}`;
+        ctx.saved[key] = mergeEntry(ctx.saved[key] || {}, entry);
     }
     $.setjson(ctx.saved, CkName);
 
+    const displayUid = uid || (key && !String(key).startsWith("token:") ? key : "");
     const tip = [
-        `${icon("account")} 账号：${accountName(rec)}`,
-        ctx.saved.length > 1 ? `${icon("summary")} 共 ${ctx.saved.length} 个账号` : "",
+        `${icon("account")} 账号：${displayUid ? maskUid(displayUid) : "账号1"}`,
+        Object.keys(ctx.saved).length > 1 ? `${icon("summary")} 共 ${Object.keys(ctx.saved).length} 个账号` : "",
         `${icon("info")} 抓完可关「获取CK」`
     ].filter(Boolean).join("\n");
     $.msg($.name, isUpdate ? `${icon("success")} 凭证已更新` : `${icon("success")} 凭证已保存`, tip);
@@ -341,7 +340,7 @@ async function saveCredential() {
 /* ------------------------------ 工具 ------------------------------ */
 
 function accountName(user) {
-    if (user.uid) return maskUid(user.uid);
+    if (user.uid && !String(user.uid).startsWith("token:")) return maskUid(user.uid);
     return `账号${user.index || 1}`;
 }
 
@@ -352,17 +351,26 @@ function maskUid(uid) {
     return `${s.slice(0, 4)}****${s.slice(-4)}`;
 }
 
-//同一账号合并成一条：过滤无凭证脏记录
-function dedupeList(list) {
-    const out = [];
-    for (const item of list || []) {
-        if (!item || typeof item !== "object") continue;
-        if (!item.token) continue;
-        const hit = out.findIndex(e =>
-            item.uid ? e.uid === item.uid : e.token === item.token
-        );
-        if (hit < 0) out.push(item);
-        else out[hit] = { ...out[hit], ...item };
+//读取凭证：对象映射 { uid: { token, ... } }；兼容旧版数组格式
+function loadStore() {
+    const parsed = parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || {};
+    if (Array.isArray(parsed)) {
+        const obj = {};
+        for (const item of parsed) {
+            if (!item || !item.token) continue;
+            obj[item.uid || `token:${item.token}`] = item;
+        }
+        return obj;
+    }
+    return parsed && typeof parsed === "object" ? parsed : {};
+}
+
+//合并凭证：空值不覆盖已有内容
+function mergeEntry(old, entry) {
+    const out = { ...old };
+    for (const k of Object.keys(entry)) {
+        if (entry[k] !== "" && entry[k] != null) out[k] = entry[k];
+        else if (!out[k]) out[k] = entry[k];
     }
     return out;
 }
@@ -434,9 +442,10 @@ function utf8Decode(bytes) {
         await saveCredential();
         return;
     }
-    if (!ctx.saved?.length) throw new Error("还没拿到凭证，打开花小猪进会员中心/签到页抓一次");
-    $.log(`\n[信息] 检测到 ${ctx.saved.length} 个账号\n`);
-    ctx.users = ctx.saved.map((raw, i) => new User(raw, i + 1));
+    const keys = Object.keys(ctx.saved);
+    if (!keys.length) throw new Error("还没拿到凭证，打开花小猪进会员中心/签到页抓一次");
+    $.log(`\n[信息] 检测到 ${keys.length} 个账号\n`);
+    ctx.users = keys.map((k, i) => new User(k, ctx.saved[k], i + 1));
     await run(ctx.users);
 })().catch(e => {
     $.logErr(e);
