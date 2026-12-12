@@ -58,6 +58,7 @@ async function run(users) {
             emit(`${icon("account")} [${accountName(user)}]`);
             emit(`${icon("sad")} 签到失败：${e?.message || e}`);
         }
+        await $.wait(1500 + Math.random() * 1500);
     }
     const fail = users.length - ctx.success;
     $.title = `${icon("summary")} 共 ${users.length} 个账号 ｜ ${icon("success")} 成功 ${ctx.success} 个` + (fail ? ` ｜ ${icon("fail")} 失败 ${fail} 个` : "");
