@@ -4,7 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
-2026-12-12 16:30  上线：每日签到，查询花花币余额与签到奖励
+2026-12-12  上线：每日签到，查询花花币余额；账号以 uid 作为唯一标识与通知展示
 
 使用说明：打开花小猪 App 进「会员中心 / 签到」页，凭证自动存 hxz_data，随后可关闭「获取CK」
 */
@@ -63,7 +63,6 @@ class User {
         this.index = index;
         this.token = raw.token || "";
         this.uid = raw.uid || "";
-        this.cell = raw.cell || "";
         this.openId = raw.openId || "";
         this.xpsid = raw.xpsid || "";
         this.xoid = raw.xoid || "";
@@ -303,7 +302,6 @@ async function saveCredential() {
     const rec = {
         token,
         uid: bodyObj.uid || respObj.uid || respData?.uid || "",
-        cell: respObj.cell || respData?.cell || "",
         openId: envInner.openId || "",
         xpsid: q.xpsid || bodyObj.xpsid || "",
         xoid: q.xoid || bodyObj.xoid || "",
@@ -316,14 +314,15 @@ async function saveCredential() {
         lat: q.lat || bodyObj.lat || ""
     };
 
-    const byToken = ctx.saved.find(e => e.token === token);
-    const old = byToken || (ctx.saved.length === 1 ? ctx.saved[0] : null);
+    //账号唯一标识以 uid 为准；暂无 uid 时回退 token 匹配，匹配不上才新增
+    let old = null;
+    if (rec.uid) old = ctx.saved.find(e => e.uid === rec.uid) || null;
+    if (!old) old = ctx.saved.find(e => e.token === token) || null;
     const isUpdate = !!old;
 
     //已有的标识不被空值覆盖
     if (old) {
         rec.uid = rec.uid || old.uid;
-        rec.cell = rec.cell || old.cell;
         rec.openId = rec.openId || old.openId;
         Object.assign(old, rec);
     } else {
@@ -342,20 +341,11 @@ async function saveCredential() {
 /* ------------------------------ 工具 ------------------------------ */
 
 function accountName(user) {
-    if (user.cell) return maskPhone(user.cell);
     if (user.uid) return maskUid(user.uid);
-    if (user.openId) return maskUid(user.openId);
     return `账号${user.index || 1}`;
 }
 
-//手机号脱敏：前 3 位 + **** + 后 4 位
-function maskPhone(phone) {
-    const s = String(phone || "");
-    if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
-    return s;
-}
-
-//UID / openId 脱敏：前 4 位 + **** + 后 4 位
+//UID 脱敏：前 4 位 + **** + 后 4 位
 function maskUid(uid) {
     const s = String(uid || "");
     if (s.length <= 8) return s;
@@ -368,7 +358,9 @@ function dedupeList(list) {
     for (const item of list || []) {
         if (!item || typeof item !== "object") continue;
         if (!item.token) continue;
-        const hit = out.findIndex(e => e.token === item.token);
+        const hit = out.findIndex(e =>
+            item.uid ? e.uid === item.uid : e.token === item.token
+        );
         if (hit < 0) out.push(item);
         else out[hit] = { ...out[hit], ...item };
     }
