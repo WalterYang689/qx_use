@@ -4,6 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 11:10  任务领取拆为独立定时入口，按参数区分签到/领任务，签到不再夹带领任务
 2026-12-12 10:55  任务中心遍历待领取档位自动领取，未解锁档位提示解锁时间与倒计时；只领可领状态，未完成/未解锁/已领自动跳过
 2026-12-12 09:02  空凭证过滤，账号间加串行间隔，错误与无凭证通知接入 sendNotify，金额兜底与可选链对齐，调试变量名修正
 2026-12-12 08:37  内嵌 Env 统一标准版，请求层改 Promise 风格 $.http，通知接入 sendNotify，修复回调卡住，兼容 Node / 青龙环境
@@ -33,19 +34,34 @@ const UserInfoApi = {
 };
 let Keys = null;
 
+//入口模式：签到 sign（默认）/ 任务领取 reward；$argument 可能是对象或 Raw String JSON
+function readMode() {
+    const raw = typeof $argument !== "undefined" ? $argument : null;
+    if (!raw) return "sign";
+    if (typeof raw === "string") {
+        try { return JSON.parse(raw).mode || "sign"; } catch (e) { return "sign"; }
+    }
+    return raw.mode || "sign";
+}
+
 //------------------------------------------
 async function main() {
     Keys = loadKeys();
+    const mode = readMode();
     for (let user of $.userList) {
         try {
-            const signLine = await user.sign();
-            await user.claimMoreTasks();
-            await user.account(signLine);
+            if (mode === "reward") {
+                await user.runReward();
+            } else {
+                const signLine = await user.sign();
+                await user.account(signLine);
+            }
             $.succCount++;
         } catch (e) {
             if ($.notifyMsg.length) DoubleLog("");
             DoubleLog(`${icon("account")} [${accountName(user)}]`);
-            DoubleLog(`${icon("sad")} 签到失败：${e?.message || e}`);
+            const label = mode === "reward" ? "任务领取失败" : "签到失败";
+            DoubleLog(`${icon("sad")} ${label}：${e?.message || e}`);
         }
         await $.wait(1500 + Math.random() * 1500);
     }
@@ -223,6 +239,18 @@ class UserInfo {
         }
         return this.moreRewardLines;
     }
+
+    //任务领取入口：只领任务中心可领奖励并出余额，不做签到
+    async runReward() {
+        await this.claimMoreTasks();
+        const earn = await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/gold/summary`);
+        const d = earn?.data || {};
+        if ($.notifyMsg.length) DoubleLog("");
+        DoubleLog(`${icon("account")} [${accountName(this)}]`);
+        for (const line of this.moreRewardLines || []) DoubleLog(line);
+        DoubleLog(`${icon("coin")} 金币余额：${num(d.availableGold)}`);
+    }
+
     //金币（签到后输出，一个账号一段，一个字段一行）
     async account(signLines) {
         const earn = await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/gold/summary`);
@@ -232,7 +260,6 @@ class UserInfo {
         DoubleLog(`${icon("account")} [${accountName(this)}]`);
         for (const line of [].concat(signLines || [])) DoubleLog(line);
         for (const line of this.rewardLines || []) DoubleLog(line);
-        for (const line of this.moreRewardLines || []) DoubleLog(line);
         DoubleLog(`${icon("coin")} 金币余额：${num(d.availableGold)}`);
         const task = signTaskLine(d);
         if (task) DoubleLog(task);
