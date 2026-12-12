@@ -7,6 +7,7 @@
 2026-12-12 13:05  对照 H5 源码修正领取请求：领前取 st 并随请求带上，body 改为 taskKey/taskId/sort/platformSource/st，去掉 taskAwardType，成功提示加成奖励
 2026-12-12 13:25  4306 一并归入暂不可领（行为未完成或冷却中），与 4302 同作中性提示并透出后端文案
 2026-12-12 13:40  通知各任务行附带进度（已完成/目标次数），无目标次数的任务不显示
+2026-12-12 13:50  调试日志补充任务 id、进度、各档状态与领取请求参数/响应明细（仅调试开关开启时输出）
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
 2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
 2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224；nowCount 为已领次数不作过滤，首档可领统一交后端响应判定
@@ -89,7 +90,7 @@ class UserInfo {
         //原样返回业务体，签到这类要用业务码区分已签到/未开始
         this.raw = async (path, body = {}) => {
             const res = await EncryptedCall(path, body, this.headers);
-            debug({ code: res?.code, msg: res?.msg }, path.substring(path.lastIndexOf('/') + 1));
+            debug({ code: res?.code, msg: res?.msg, 请求参数: body }, path.substring(path.lastIndexOf('/') + 1));
             return res;
         }
     }
@@ -112,6 +113,7 @@ class UserInfo {
     async claimMoreTasks() {
         this.moreRewardLines = [];
         const home = await this.taskHome();
+        debugTaskList(home);
         try { await this.getSt(); } catch (e) { debug({ st: `${e?.message || e}` }, "getSt"); }
         const tasks = [].concat(home.moreTaskList || [], home.newUserTaskList || []);
         for (const task of tasks) {
@@ -129,6 +131,7 @@ class UserInfo {
                         st: this.st
                     });
                     const code = `${res?.code ?? ""}`;
+                    debug({ 响应: res?.data || {} }, "receive");
                     const got = `${res?.data?.rewardValue ?? ""}`.trim();
                     const boost = `${res?.data?.boostRewardValue ?? ""}`.trim();
                     const msg = `${res?.msg || ""}`.trim();
@@ -490,7 +493,18 @@ function DoubleLog(...t) {
     $.notifyMsg.push(t.join(" "));
 }
 function debug(t, tag) {
-    if (`${$.is_debug}` === "true") console.log(`[调试] ${tag} ${typeof t === "string" ? t : JSON.stringify(t)}`);
+    const msg = `[调试] ${tag} ${typeof t === "string" ? t : JSON.stringify(t)}`;
+    $.log(msg);
+    if (`${$.is_debug}` === "true") console.log(msg);
+}
+//打印任务主页明细：任务标识、进度、各档状态（仅调试日志）
+function debugTaskList(home) {
+    const list = [].concat(home.moreTaskList || [], home.newUserTaskList || []);
+    debug({ 任务数: list.length }, "home");
+    for (const t of list) {
+        const slots = (t.rewardList || []).map(s => `档${s.sort}:状态${s.rewardStatus}/已领${s.joinFlag}/${s.awardNumber}金币`).join("；");
+        debug({ taskKey: t.taskKey, 任务id: t.id, 任务名: t.taskName, 已完成: t.nowCount, 目标: t.targetCount, 档位: slots }, "task");
+    }
 }
 async function sendMsg(msg) {
     if (!msg) return;
