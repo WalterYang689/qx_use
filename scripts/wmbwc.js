@@ -4,6 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 09:02  空凭证过滤，账号间加串行间隔，错误与无凭证通知接入 sendNotify，金额兜底与可选链对齐，调试变量名修正
 2026-12-12 08:37  内嵌 Env 统一标准版，请求层改 Promise 风格 $.http，通知接入 sendNotify，修复回调卡住，兼容 Node / 青龙环境
 2026-12-12 03:27  通知按账号分段、一字段一行，图标统一走调色板
 2026-12-11 23:50  上线签到与周三兑换，自建加密层，通知补金币、会员与到期
@@ -17,7 +18,7 @@ const ckName = "wmbwc_data";
 const userCookie = $.toObj($.isNode() ? process.env[ckName] : $.getdata(ckName)) || [];
 $.userIdx = 0, $.userList = [], $.notifyMsg = [];
 $.succCount = 0;
-$.is_debug = ($.isNode() ? process.env.IS_DEDUG : $.getdata('is_debug')) || 'false';
+$.is_debug = ($.isNode() ? process.env.IS_DEBUG : $.getdata('is_debug')) || 'false';
 
 const ApiBase = "https://wmapp-api-v2.waimaimingtang.com/api";
 const H5Key = "jnd674751fh6fkgu";
@@ -42,8 +43,9 @@ async function main() {
         } catch (e) {
             if ($.notifyMsg.length) DoubleLog("");
             DoubleLog(`${icon("account")} [${accountName(user)}]`);
-            DoubleLog(`${icon("sad")} 签到失败：${e.message || e}`);
+            DoubleLog(`${icon("sad")} 签到失败：${e?.message || e}`);
         }
+        await $.wait(1500 + Math.random() * 1500);
     }
     const failCount = $.userList.length - $.succCount;
     $.title = `${icon("summary")} 共 ${$.userList.length} 个账号 ｜ ${icon("success")} 成功 ${$.succCount} 个` + (failCount ? ` ｜ ${icon("fail")} 失败 ${failCount} 个` : "");
@@ -459,9 +461,8 @@ function uuid() {
     });
 }
 function num(v) {
-    if (v === null || v === undefined || v === "") return "0.00";
     const n = Number(v);
-    return isNaN(n) ? `${v}` : n.toFixed(2);
+    return (v === null || v === undefined || v === "" || isNaN(n)) ? "0.00" : n.toFixed(2);
 }
 //每日签到金币任务进度
 //今天的日期，跟 signDate 对齐
@@ -803,15 +804,18 @@ function ObjectKeys2LowerCase(obj) {
     if (typeof $request !== "undefined" || typeof $response !== "undefined") {
         await getCookie();
     } else {
-        $.userList = userCookie.map(e => new UserInfo(e));
+        $.userList = userCookie.filter(e => e && e.token).map(e => new UserInfo(e));
         if (!$.userList.length) {
-            $.msg($.name, `${icon("error")} 没有凭证`, `${icon("tip")} 打开 App 进「我的」页面抓一次凭证`);
+            const body = `${icon("error")} 没有凭证\n${icon("tip")} 打开 App 进「我的」页面抓一次凭证`;
+            $.isNode() ? notify.sendNotify($.name, body) : $.msg($.name, `${icon("error")} 没有凭证`, `${icon("tip")} 打开 App 进「我的」页面抓一次凭证`);
             return;
         }
         await main();
     }
 })().catch(e => {
-    $.msg($.name, `${icon("error")} 运行出错`, `${e?.message || e}`);
+    $.logErr(e);
+    const body = `${icon("error")} 运行出错：${e?.message || e}`;
+    $.isNode() ? notify.sendNotify($.name, body) : $.msg($.name, `${icon("error")} 运行出错`, `${e?.message || e}`);
 }).finally(() => {
     $.done();
 });

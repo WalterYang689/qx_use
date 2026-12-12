@@ -4,6 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 09:02  错误与无凭证通知接入 sendNotify，账号间加串行间隔，空凭证过滤，调试变量名修正
 2026-12-12 03:27  通知图标统一走调色板，凭证提示逐行展示
 2026-12-11 16:48  支持多账号，凭证按手机号或 UID 归属，签到、会员、余额与收益按账号分段
 2026-12-10 07:35  上线：每日签到，通知展示会员、余额与收益
@@ -36,7 +37,7 @@ const ctx = {
     lines: [],
     success: 0,
     saved: dedupeById(parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || []),
-    debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
+    debug: `${($.isNode() ? process.env.IS_DEBUG : $.getdata("is_debug")) || "false"}` === "true"
 };
 
 /* ------------------------------ 主流程 ------------------------------ */
@@ -52,6 +53,7 @@ async function run(users) {
             emit(`${icon("account")} [${accountName(user)}]`);
             emit(`${icon("sad")} 签到失败：${e?.message || e}`);
         }
+        await $.wait(1500 + Math.random() * 1500);
     }
     const fail = users.length - ctx.success;
     $.title = `${icon("summary")} 共 ${users.length} 个账号 ｜ ${icon("success")} 成功 ${ctx.success} 个` + (fail ? ` ｜ ${icon("fail")} 失败 ${fail} 个` : "");
@@ -453,7 +455,9 @@ function yearMonth() {
     ctx.users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
     await run(ctx.users);
 })().catch(e => {
-    $.logErr(e), $.msg($.name, `${icon("error")} 这次没跑通`, e?.message || e);
+    $.logErr(e);
+    const body = `${icon("error")} 这次没跑通：${e?.message || e}`;
+    $.isNode() ? notify.sendNotify($.name, body) : $.msg($.name, `${icon("error")} 这次没跑通`, e?.message || e);
 }).finally(async () => {
     $.done({ ok: 1 });
 });

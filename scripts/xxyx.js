@@ -4,6 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 09:02  错误与无凭证通知接入 sendNotify，账号间加串行间隔，空凭证过滤，调试变量名修正
 2026-12-12 03:27  通知图标统一走调色板，凭证提示逐行展示
 2026-12-11 16:48  接管脚本并加能量宝箱；支持多账号，任务串行执行
 2026-12-05 21:23  接入插件，脚本改走本仓库 raw 直链
@@ -42,7 +43,7 @@ const ctx = {
     lines: [],
     success: 0,
     saved: dedupeById(parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || []),
-    debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
+    debug: `${($.isNode() ? process.env.IS_DEBUG : $.getdata("is_debug")) || "false"}` === "true"
 };
 
 /* ------------------------------ 主流程 ------------------------------ */
@@ -474,7 +475,9 @@ function lowerKeys(obj) {
     ctx.users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
     await run(ctx.users);
 })().catch(e => {
-    $.logErr(e), $.msg($.name, `${icon("error")} 这次没跑通`, e?.message || e);
+    $.logErr(e);
+    const body = `${icon("error")} 这次没跑通：${e?.message || e}`;
+    $.isNode() ? notify.sendNotify($.name, body) : $.msg($.name, `${icon("error")} 这次没跑通`, e?.message || e);
 }).finally(async () => {
     $.done({ ok: 1 });
 });

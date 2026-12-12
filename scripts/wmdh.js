@@ -4,6 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 09:02  错误与无凭证通知接入 sendNotify，调试变量名修正
 2026-12-12 08:37  请求层改 Promise 风格 $.http，通知接入 sendNotify，修复回调卡住，兼容 Node / 青龙环境
 2026-12-12 03:27  通知图标统一走调色板，兑换结果去掉重复前缀
 2026-12-11 23:50  上线：周三口令兑换，结果以服务端业务层为准，通知附会员到期
@@ -46,7 +47,7 @@ const ctx = {
     lines: [],
     success: 0,
     saved: dedupeById(parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || []),
-    debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
+    debug: `${($.isNode() ? process.env.IS_DEBUG : $.getdata("is_debug")) || "false"}` === "true"
 };
 
 /* ------------------------------ 主流程 ------------------------------ */
@@ -871,12 +872,15 @@ function uuid() {
     if (typeof $request !== "undefined" || typeof $response !== "undefined") return; //兑换脚本不抓凭证
     const users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
     if (!users.length) {
-        $.msg($.name, `${icon("error")} 没有凭证`, `${icon("tip")} 打开 App 进「我的」页面抓一次凭证`);
+        const body = `${icon("error")} 没有凭证\n${icon("tip")} 打开 App 进「我的」页面抓一次凭证`;
+        $.isNode() ? notify.sendNotify($.name, body) : $.msg($.name, `${icon("error")} 没有凭证`, `${icon("tip")} 打开 App 进「我的」页面抓一次凭证`);
         return;
     }
     await run(users);
 })().catch(e => {
-    $.msg($.name, `${icon("error")} 运行出错`, `${e?.message || e}`);
+    $.logErr(e);
+    const body = `${icon("error")} 运行出错：${e?.message || e}`;
+    $.isNode() ? notify.sendNotify($.name, body) : $.msg($.name, `${icon("error")} 运行出错`, `${e?.message || e}`);
 }).finally(() => $.done());
 function Env(name, opts) {
   class Http {

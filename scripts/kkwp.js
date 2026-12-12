@@ -4,6 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 09:02  错误与无凭证通知接入 sendNotify，账号间加串行间隔，空参数过滤，调试变量名修正
 2026-12-12 03:27  通知图标统一走调色板，凭证提示逐行展示；同账号参数轮换不再重复建号
 2026-12-11 15:22  凭证提示统一措辞，账号标识改用 UID
 2026-12-10 21:09  上线：每日签到，通知展示本次奖励、签到累计与网盘容量
@@ -38,7 +39,7 @@ const ctx = {
     lines: [],
     success: 0,
     saved: dedupeList(parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || []),
-    debug: `${($.isNode() ? process.env.IS_DEDUG : $.getdata("is_debug")) || "false"}` === "true"
+    debug: `${($.isNode() ? process.env.IS_DEBUG : $.getdata("is_debug")) || "false"}` === "true"
 };
 
 /* ------------------------------ 主流程 ------------------------------ */
@@ -53,6 +54,7 @@ async function run(users) {
             emit(`${icon("account")} [${accountName(user)}]`);
             emit(`${icon("sad")} 签到失败：${e?.message || e}`);
         }
+        await $.wait(1500 + Math.random() * 1500);
     }
     const fail = users.length - ctx.success;
     $.title = `${icon("summary")} 共 ${users.length} 个账号 ｜ ${icon("success")} 成功 ${ctx.success} 个` + (fail ? ` ｜ ${icon("fail")} 失败 ${fail} 个` : "");
@@ -351,6 +353,7 @@ function dedupeList(list) {
     const out = [];
     for (const item of list || []) {
         if (!item || typeof item !== "object") continue;
+        if (!item.query) continue;
         const key = kpsOf(item.query) || item.query;
         const hit = out.findIndex(e => (kpsOf(e.query) || e.query) === key);
         if (hit >= 0) {
@@ -445,7 +448,9 @@ function mergeCap(a, b) {
     ctx.users = ctx.saved.map((raw, i) => new UserInfo(raw, i + 1));
     await run(ctx.users);
 })().catch(e => {
-    $.logErr(e), $.msg($.name, `${icon("error")} 这次没跑通`, e?.message || e);
+    $.logErr(e);
+    const body = `${icon("error")} 这次没跑通：${e?.message || e}`;
+    $.isNode() ? notify.sendNotify($.name, body) : $.msg($.name, `${icon("error")} 这次没跑通`, e?.message || e);
 }).finally(async () => {
     $.done({ ok: 1 });
 });
