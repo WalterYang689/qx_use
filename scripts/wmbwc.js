@@ -4,6 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 10:40  任务中心遍历待领取档位自动领取（看视频、逛商城、拆红包等），只领可领状态，未完成/未解锁/已领自动跳过
 2026-12-12 09:02  空凭证过滤，账号间加串行间隔，错误与无凭证通知接入 sendNotify，金额兜底与可选链对齐，调试变量名修正
 2026-12-12 08:37  内嵌 Env 统一标准版，请求层改 Promise 风格 $.http，通知接入 sendNotify，修复回调卡住，兼容 Node / 青龙环境
 2026-12-12 03:27  通知按账号分段、一字段一行，图标统一走调色板
@@ -38,6 +39,7 @@ async function main() {
     for (let user of $.userList) {
         try {
             const signLine = await user.sign();
+            await user.claimMoreTasks();
             await user.account(signLine);
             $.succCount++;
         } catch (e) {
@@ -67,6 +69,8 @@ class UserInfo {
         this.vipType = `${user.vipType || ""}`;
         this.city = user.city || "信阳市";
         this.deviceId = user.deviceId || uuid();
+        this.home = null;
+        this.moreRewardLines = [];
         this.headers = {
             'content-type': `application/json;charset=UTF-8`,
             'accept': `*/*`,
@@ -115,6 +119,7 @@ class UserInfo {
             return [`${icon("sign")} 签到状态：今日已签到`].concat(days > 0 ? [`${icon("streak")} 连续签到：${days} 天`] : []);
         }
         if (code !== "200") throw new Error(`${res?.msg ?? ""}`.trim() || `签到失败（${code || "无返回"}）`);
+        this.home = null;
         //领完再查一次，确认状态和天数
         let daysAfter = days;
         try {
@@ -155,13 +160,53 @@ class UserInfo {
         return this.rewardLines;
     }
 
+    //任务中心主页（一次拉取缓存）
+    async taskHome() {
+        if (!this.home) {
+            const res = await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/home`);
+            this.home = res?.data || {};
+        }
+        return this.home;
+    }
+
     //拉签到任务，找不到直接报错
     async signTask() {
-        const home = await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/home`);
-        const list = home?.data?.signInTaskList || [];
+        const home = await this.taskHome();
+        const list = home.signInTaskList || [];
         const task = list.find(t => t.taskKey === "daily_sign_in") || list[0];
         if (!task) throw new Error("没有找到每日签到任务，App 里看一眼是否下线");
         return task;
+    }
+
+    //领取任务中心里待领取的奖励（看视频、逛商城、拆红包等），只领状态为可领的档位
+    async claimMoreTasks() {
+        this.moreRewardLines = [];
+        const home = await this.taskHome();
+        const tasks = [].concat(home.moreTaskList || [], home.newUserTaskList || []);
+        for (const task of tasks) {
+            const slots = (task.rewardList || []).filter(x => `${x.rewardStatus}` === "1");
+            for (const slot of slots) {
+                try {
+                    const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
+                        taskId: task.id,
+                        taskKey: task.taskKey,
+                        taskAwardType: task.taskAwardType,
+                        sort: slot.sort
+                    });
+                    const code = `${res?.code ?? ""}`;
+                    const got = `${res?.data?.rewardValue ?? ""}`.trim();
+                    if (code === "200") {
+                        this.moreRewardLines.push(`${icon("gift")} ${task.taskName} 已领${got ? `：+${got} 金币` : ""}`);
+                    } else if (!/已领|重复/.test(`${res?.msg || ""}`)) {
+                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${`${res?.msg || ""}`.trim() || `错误码 ${code || "无"}`}`);
+                    }
+                } catch (e) {
+                    this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${e?.message || e}`);
+                }
+                await $.wait(1500);
+            }
+        }
+        return this.moreRewardLines;
     }
     //金币（签到后输出，一个账号一段，一个字段一行）
     async account(signLines) {
@@ -172,6 +217,7 @@ class UserInfo {
         DoubleLog(`${icon("account")} [${accountName(this)}]`);
         for (const line of [].concat(signLines || [])) DoubleLog(line);
         for (const line of this.rewardLines || []) DoubleLog(line);
+        for (const line of this.moreRewardLines || []) DoubleLog(line);
         DoubleLog(`${icon("coin")} 金币余额：${num(d.availableGold)}`);
         const task = signTaskLine(d);
         if (task) DoubleLog(task);
