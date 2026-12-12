@@ -1,0 +1,35 @@
+#!name= 途虎养车签到
+#!desc= 途虎养车小程序每日签到领积分
+#!author= @WalterYang @FoKit @Sliverkiss @MaYIHEI
+#!homepage= https://github.com/WalterYang689/
+#!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tuhu_943708006.png
+#!loon_version= 3.5.1(983)
+#!date= 2026-12-12
+#!version= 1.0.0
+#!tag= 薅羊毛,签到
+
+# 自用插件，凭证仅存本机，不建议对外分发
+# 参考来源：https://github.com/MaYIHEI/paperclip/tree/main/miniprogram/tuhu
+#
+# 更新说明
+# 1.0.0  2026-12-12  初版，脚本指向原作者地址
+
+[Argument]
+
+cookie_enable = switch,true,tag=获取CK,desc=打开微信小程序「途虎养车」→「我的」/「积分中心」，抓到凭证通知后可关
+
+task_enable = switch,true,tag=定时任务
+
+cron_time = input,"10 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:10
+
+[Script]
+
+# 抓取凭证：进「我的」/「积分中心」触发接口，收到凭证获取成功通知后可关
+request if ${url} ~= /^https:\/\/api\.tuhu\.cn\/User\/(GetMemberSignInInfoAsync|GetRightsList|GetUserCurrentAndNextGradeInfo)/i then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/miniprogram/tuhu/tuhu.js") with enable=${cookie_enable}, tag="途虎养车凭证", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tuhu_943708006.png", timeout=30
+
+# 每日自动签到
+cron ${cron_time} then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/miniprogram/tuhu/tuhu.js") with enable=${task_enable}, tag="途虎养车签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tuhu_943708006.png", timeout=60
+
+[MITM]
+
+hostname = api.tuhu.cn

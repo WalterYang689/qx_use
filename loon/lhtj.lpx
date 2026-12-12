@@ -1,0 +1,35 @@
+#!name= 龙湖天街签到
+#!desc= 龙湖天街小程序每日签到得成长值与珑珠
+#!author= @WalterYang @MaYIHEI
+#!homepage= https://github.com/WalterYang689/
+#!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/lhtj_6636468806.png
+#!loon_version= 3.5.1(983)
+#!date= 2026-12-12
+#!version= 1.0.0
+#!tag= 薅羊毛,签到
+
+# 自用插件，凭证仅存本机，不建议对外分发
+# 参考来源：https://github.com/MaYIHEI/paperclip/tree/main/miniprogram/lhtj
+#
+# 更新说明
+# 1.0.0  2026-12-12  初版，脚本指向原作者地址
+
+[Argument]
+
+cookie_enable = switch,true,tag=获取CK,desc=打开微信小程序「龙湖天街」→「会员」→「日日签」点签到一次，抓到凭证通知后可关
+
+task_enable = switch,true,tag=定时任务
+
+cron_time = input,"30 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:30
+
+[Script]
+
+# 抓取凭证：在「日日签」点签到一次触发鉴权请求，收到凭证获取成功通知后可关
+request if ${url} ~= /^https:\/\/gw2c-hw-open\.longfor\.com\/lmarketing-task-api-mvc-prod\/openapi\/task\/v1\/signature\/clock$/i then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/miniprogram/lhtj/lhtj.js") with enable=${cookie_enable}, tag="龙湖天街凭证", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/lhtj_6636468806.png", timeout=30
+
+# 每日自动签到
+cron ${cron_time} then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/miniprogram/lhtj/lhtj.js") with enable=${task_enable}, tag="龙湖天街签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/lhtj_6636468806.png", timeout=60
+
+[MITM]
+
+hostname = gw2c-hw-open.longfor.com

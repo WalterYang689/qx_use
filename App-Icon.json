@@ -1,6 +1,6 @@
 {
     "name": "WalterYang 图标库",
-    "description": "@WalterYang · 147 个图标 · 2026-12-10 23:01",
+    "description": "@WalterYang · 151 个图标 · 2026-12-12 12:45",
     "icons": [
         {
             "name": "58同城",
@@ -255,6 +255,10 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ksjsb_1472502819.png"
         },
         {
+            "name": "龙湖天街",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/lhtj_6636468806.png"
+        },
+        {
             "name": "乐视视频",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/lssp_385285922.png"
         },
@@ -355,6 +359,10 @@
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/qyy_414603431.png"
         },
         {
+            "name": "顺丰速运",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/sfexpress_899529698.png"
+        },
+        {
             "name": "搜狗输入法",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/sgsrf_917670924.png"
         },
@@ -397,6 +405,10 @@
         {
             "name": "淘特",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tt_1340376323.png"
+        },
+        {
+            "name": "途虎养车",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/tuhu_943708006.png"
         },
         {
             "name": "腾讯会议",
@@ -533,6 +545,10 @@
         {
             "name": "亚马逊购物",
             "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/ymxgw_342576766.png"
+        },
+        {
+            "name": "影视飓风",
+            "url": "https://raw.githubusercontent.com/WalterYang689/stash/main/icon/youzan.png"
         },
         {
             "name": "云闪付",

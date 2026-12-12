@@ -1,0 +1,35 @@
+#!name= 顺丰速运签到
+#!desc= 顺丰速运 App 每日签到并完成积分任务
+#!author= @WalterYang @MaYIHEI
+#!homepage= https://github.com/WalterYang689/
+#!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/sfexpress_899529698.png
+#!loon_version= 3.5.1(983)
+#!date= 2026-12-12
+#!version= 1.0.0
+#!tag= 薅羊毛,签到
+
+# 自用插件，凭证仅存本机，不建议对外分发
+# 参考来源：https://github.com/MaYIHEI/paperclip/tree/main/app/sfexpress
+#
+# 更新说明
+# 1.0.0  2026-12-12  初版，脚本指向原作者地址
+
+[Argument]
+
+cookie_enable = switch,true,tag=获取CK,desc=打开顺丰速运 App →「我的」→ 点会员/积分入口，抓到凭证通知后可关
+
+task_enable = switch,true,tag=定时任务
+
+cron_time = input,"20 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:20
+
+[Script]
+
+# 抓取凭证：点会员/积分入口触发登录请求，收到凭证获取成功通知后可关
+request if ${url} ~= /^https:\/\/ccsp-egmas\.sf-express\.com\/cx-app-member\/member\/app\/user\/universalSign/i then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/sfexpress/sfexpress.js") with enable=${cookie_enable}, tag="顺丰速运凭证", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/sfexpress_899529698.png", timeout=30, requires_body=true
+
+# 每日自动签到并领取积分任务
+cron ${cron_time} then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/sfexpress/sfexpress.js") with enable=${task_enable}, tag="顺丰速运签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/sfexpress_899529698.png", timeout=60
+
+[MITM]
+
+hostname = ccsp-egmas.sf-express.com
