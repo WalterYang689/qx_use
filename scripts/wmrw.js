@@ -4,6 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 13:05  对照 H5 源码修正领取请求：领前取 st 并随请求带上，body 改为 taskKey/taskId/sort/platformSource/st，去掉 taskAwardType，成功提示加成奖励
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
 2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
 2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224；nowCount 为已领次数不作过滤，首档可领统一交后端响应判定
@@ -58,6 +59,7 @@ class UserInfo {
         this.city = user.city || "信阳市";
         this.deviceId = user.deviceId || uuid();
         this.home = null;
+        this.st = "";
         this.moreRewardLines = [];
         this.headers = {
             'content-type': `application/json;charset=UTF-8`,
@@ -97,10 +99,18 @@ class UserInfo {
         }
         return this.home;
     }
+    //领取前取安全校验 st（一次会话缓存）
+    async getSt() {
+        if (this.st) return this.st;
+        const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/st`, {});
+        this.st = `${res?.data?.st || ""}`;
+        return this.st;
+    }
     //领取任务中心里待领取的奖励（看视频、逛商城、拆红包等），只领状态为可领的档位
     async claimMoreTasks() {
         this.moreRewardLines = [];
         const home = await this.taskHome();
+        try { await this.getSt(); } catch (e) { debug({ st: `${e?.message || e}` }, "getSt"); }
         const tasks = [].concat(home.moreTaskList || [], home.newUserTaskList || []);
         for (const task of tasks) {
             const slots = task.rewardList || [];
@@ -109,16 +119,19 @@ class UserInfo {
             for (const slot of claimable) {
                 try {
                     const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
-                        taskId: task.id,
                         taskKey: task.taskKey,
-                        taskAwardType: task.taskAwardType,
-                        sort: slot.sort
+                        taskId: task.id,
+                        sort: slot.sort,
+                        platformSource: "h5",
+                        st: this.st
                     });
                     const code = `${res?.code ?? ""}`;
                     const got = `${res?.data?.rewardValue ?? ""}`.trim();
+                    const boost = `${res?.data?.boostRewardValue ?? ""}`.trim();
                     const msg = `${res?.msg || ""}`.trim();
                     if (code === "200") {
-                        this.moreRewardLines.push(`${icon("gift")} ${task.taskName} 已领${got ? `：+${got} 金币` : ""}`);
+                        const boostTxt = boost ? `（加成 +${boost}）` : "";
+                        this.moreRewardLines.push(`${icon("gift")} ${task.taskName} 已领${got ? `：+${got} 金币` : ""}${boostTxt}`);
                     } else if (code === "4302") {
                         // 4302：已领取过/重复，或任务行为未完成后端不予发放，待对照后端文案
                         this.moreRewardLines.push(`${icon("info")} ${task.taskName} 暂不可领${msg ? `：${msg}` : "（4302）"}`);
