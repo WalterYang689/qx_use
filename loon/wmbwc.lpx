@@ -5,12 +5,13 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/wmbwc_1594005716.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-12
-#!version= 1.3.1
+#!version= 1.3.2
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 #
 # 更新说明
+# 1.3.2  2026-12-12  任务领取默认定时改为每天 08:30、11:30
 # 1.3.1  2026-12-12  任务领取复扫直到无可领，通知附本次新增金币、失败表情分级与整数金额
 # 1.3.0  2026-12-12  任务领取拆为独立定时任务，配独立开关与时间，签到不再夹带领任务
 # 1.2.2  2026-12-12  通知图标统一走调色板，凭证提示逐行展示
@@ -29,7 +30,7 @@ cron_time = input,"20 9 * * *",tag=签到时间,desc=五段 cron 表达式，默
 
 reward_enable = switch,true,tag=任务领取定时任务
 
-reward_cron = input,"30 9 * * *",tag=任务领取时间,desc=五段 cron 表达式，默认每天 09:30
+reward_cron = input,"30 8-12/3 * * *",tag=任务领取时间,desc=五段 cron 表达式，默认每天 08:30、11:30
 
 exchange_enable = switch,true,tag=兑换定时任务
 
