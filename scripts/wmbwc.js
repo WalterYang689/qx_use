@@ -4,7 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
-2026-12-12 07:58  内嵌 Env 统一走标准版，请求层改走 $.http，通知接入 sendNotify，兼容 Node / 青龙环境
+2026-12-12 08:37  内嵌 Env 统一标准版，请求层改 Promise 风格 $.http，通知接入 sendNotify，修复回调卡住，兼容 Node / 青龙环境
 2026-12-12 03:27  通知按账号分段、一字段一行，图标统一走调色板
 2026-12-11 23:50  上线签到与周三兑换，自建加密层，通知补金币、会员与到期
 2026-12-05 21:23  接入插件，脚本改走本仓库 raw 直链
@@ -226,20 +226,20 @@ async function EncryptedCall(path, params, headers) {
     return Unwrap(obj);
 }
 
-function RawRequest(o) {
-    return new Promise((resolve, reject) => {
-        const method = (o.method || "GET").toUpperCase();
-        const opt = { url: o.url, headers: o.headers || {} };
-        if (o.body !== undefined) opt.body = o.body;
-        const cb = (err, resp, data) => {
-            if (err) return reject(new Error(`${err}`));
-            const headers = {};
-            const raw = (resp && resp.headers) || {};
-            Object.keys(raw).forEach(k => headers[k.toLowerCase()] = raw[k]);
-            resolve({ status: (resp && (resp.status || resp.statusCode)) || 0, headers, body: data });
-        };
-        method === "POST" ? $.http.post(opt, cb) : $.http.get(opt, cb);
-    });
+async function RawRequest(o) {
+    const method = (o.method || "GET").toUpperCase();
+    const opt = { url: o.url, headers: o.headers || {} };
+    if (o.body !== undefined) opt.body = o.body;
+    let resp;
+    try {
+        resp = method === "POST" ? await $.http.post(opt) : await $.http.get(opt);
+    } catch (e) {
+        throw new Error(`${e}`);
+    }
+    const headers = {};
+    const raw = (resp && resp.headers) || {};
+    Object.keys(raw).forEach(k => headers[k.toLowerCase()] = raw[k]);
+    return { status: (resp && (resp.status || resp.statusCode)) || 0, headers, body: resp?.body ?? "" };
 }
 
 function RawBody(res) {

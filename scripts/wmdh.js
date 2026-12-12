@@ -4,7 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
-2026-12-12 07:58  请求层改走 $.http，通知接入 sendNotify，兼容 Node / 青龙环境
+2026-12-12 08:37  请求层改 Promise 风格 $.http，通知接入 sendNotify，修复回调卡住，兼容 Node / 青龙环境
 2026-12-12 03:27  通知图标统一走调色板，兑换结果去掉重复前缀
 2026-12-11 23:50  上线：周三口令兑换，结果以服务端业务层为准，通知附会员到期
 
@@ -188,18 +188,18 @@ async function callEncrypted(path, payload, headers) {
     return unwrap(parseJson(Aes.decrypt(peelB64(text), keyBytes)));
 }
 
-function rawRequest({ method = "GET", url, headers = {}, body }) {
-    return new Promise((resolve, reject) => {
-        const opt = { url, headers };
-        if (body !== undefined) opt.body = body;
-        const cb = (err, resp, data) => {
-            if (err) return reject(new Error(`${err}`));
-            const lower = {};
-            Object.keys(resp?.headers || {}).forEach(k => lower[k.toLowerCase()] = resp.headers[k]);
-            resolve({ status: resp?.status || resp?.statusCode || 0, headers: lower, body: data });
-        };
-        method.toUpperCase() === "POST" ? $.http.post(opt, cb) : $.http.get(opt, cb);
-    });
+async function rawRequest({ method = "GET", url, headers = {}, body }) {
+    const opt = { url, headers };
+    if (body !== undefined) opt.body = body;
+    let resp;
+    try {
+        resp = method.toUpperCase() === "POST" ? await $.http.post(opt) : await $.http.get(opt);
+    } catch (e) {
+        throw new Error(`${e}`);
+    }
+    const lower = {};
+    Object.keys(resp?.headers || {}).forEach(k => lower[k.toLowerCase()] = resp.headers[k]);
+    return { status: resp?.status || resp?.statusCode || 0, headers: lower, body: resp?.body ?? "" };
 }
 
 function responseText(res) {
