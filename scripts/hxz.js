@@ -351,18 +351,10 @@ function maskUid(uid) {
     return `${s.slice(0, 4)}****${s.slice(-4)}`;
 }
 
-//读取凭证：对象映射 { uid: { token, ... } }；兼容旧版数组格式
+//读取凭证：对象映射 { uid: { token, ... } }
 function loadStore() {
     const parsed = parseJson($.isNode() ? process.env[CkName] : $.getdata(CkName)) || {};
-    if (Array.isArray(parsed)) {
-        const obj = {};
-        for (const item of parsed) {
-            if (!item || !item.token) continue;
-            obj[item.uid || `token:${item.token}`] = item;
-        }
-        return obj;
-    }
-    return parsed && typeof parsed === "object" ? parsed : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
 }
 
 //合并凭证：空值不覆盖已有内容
