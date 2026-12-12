@@ -5,6 +5,7 @@
 
 更新内容
 2026-12-12 13:05  对照 H5 源码修正领取请求：领前取 st 并随请求带上，body 改为 taskKey/taskId/sort/platformSource/st，去掉 taskAwardType，成功提示加成奖励
+2026-12-12 13:25  4306 一并归入暂不可领（行为未完成或冷却中），与 4302 同作中性提示并透出后端文案
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
 2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
 2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224；nowCount 为已领次数不作过滤，首档可领统一交后端响应判定
@@ -132,9 +133,9 @@ class UserInfo {
                     if (code === "200") {
                         const boostTxt = boost ? `（加成 +${boost}）` : "";
                         this.moreRewardLines.push(`${icon("gift")} ${task.taskName} 已领${got ? `：+${got} 金币` : ""}${boostTxt}`);
-                    } else if (code === "4302") {
-                        // 4302：已领取过/重复，或任务行为未完成后端不予发放，待对照后端文案
-                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 暂不可领${msg ? `：${msg}` : "（4302）"}`);
+                    } else if (["4302", "4306"].includes(code)) {
+                        // 4302 重复/参数问题；4306 行为未完成或处于冷却期，均属业务条件暂不满足
+                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 暂不可领${msg ? `：${msg}` : `（${code}）`}`);
                     } else if (/已领|重复/.test(msg)) {
                         this.moreRewardLines.push(`${icon("info")} ${task.taskName} 已领取过，跳过`);
                     } else {
