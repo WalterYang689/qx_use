@@ -5,13 +5,14 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/youzan.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-12
-#!version= 1.0.0
+#!version= 1.0.1
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 # 参考来源：https://github.com/MaYIHEI/paperclip/tree/main/miniprogram/youzan
 #
 # 更新说明
+# 1.0.1  2026-12-12  签到时间分散到一天不同时段
 # 1.0.0  2026-12-12  初版，脚本指向原作者地址
 
 [Argument]
@@ -20,7 +21,7 @@ cookie_enable = switch,true,tag=获取CK,desc=打开影视飓风 Club 小程序 
 
 task_enable = switch,true,tag=定时任务
 
-cron_time = input,"40 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:40
+cron_time = input,"40 20 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 20:40
 
 [Script]
 

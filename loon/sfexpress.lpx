@@ -5,13 +5,14 @@
 #!icon= https://raw.githubusercontent.com/WalterYang689/stash/main/icon/sfexpress_899529698.png
 #!loon_version= 3.5.1(983)
 #!date= 2026-12-12
-#!version= 1.0.0
+#!version= 1.0.1
 #!tag= 薅羊毛,签到
 
 # 自用插件，凭证仅存本机，不建议对外分发
 # 参考来源：https://github.com/MaYIHEI/paperclip/tree/main/app/sfexpress
 #
 # 更新说明
+# 1.0.1  2026-12-12  签到时间分散到一天不同时段
 # 1.0.0  2026-12-12  初版，脚本指向原作者地址
 
 [Argument]
@@ -20,7 +21,7 @@ cookie_enable = switch,true,tag=获取CK,desc=打开顺丰速运 App →「我�
 
 task_enable = switch,true,tag=定时任务
 
-cron_time = input,"20 9 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 09:20
+cron_time = input,"45 8 * * *",tag=签到时间,desc=五段 cron 表达式，默认每天 08:45
 
 [Script]
 
