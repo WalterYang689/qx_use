@@ -12,7 +12,7 @@
 2026-12-12 14:10  失败行区分表情：暂不可领用 ⚠️，领取失败/异常用 ⛔️，已领跳过保持 ℹ️
 2026-12-12 14:20  通知汇总本次新增金币合计（基础+加成），与金币余额并列显示
 2026-12-12 14:30  金币金额去掉小数点按整数显示，空值兜底 0
-2026-12-12 14:40  领取复扫：一轮领完重拉任务主页再扫，最多 3 轮，直到没有新领成功；倒计时提示仅第一轮推送
+2026-12-12 14:40  领取复扫：领完重拉主页再扫，直到无待领档或待领档全被拒，8 轮兜底防死循环；倒计时提示仅第一轮推送
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
 2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
 2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224；nowCount 为已领次数不作过滤，首档可领统一交后端响应判定
@@ -115,18 +115,18 @@ class UserInfo {
         this.st = `${res?.data?.st || ""}`;
         return this.st;
     }
-    //领取任务中心里待领取的奖励；一轮领完重拉主页复扫，最多 3 轮，直到没有新领成功
+    //领取任务中心里待领取的奖励；领完重拉主页复扫，直到无待领档或待领档全被拒，8 轮兜底防死循环
     async claimMoreTasks() {
         this.moreRewardLines = [];
         try { await this.getSt(); } catch (e) { debug({ st: `${e?.message || e}` }, "getSt"); }
         let round = 0;
-        while (round < 3) {
+        while (round < 8) {
             round++;
             const home = await this.taskHome(true);
             debugTaskList(home);
             $.log(`◆ 第 ${round} 轮领取`);
             const r = await this.scanTasks(home, round === 1);
-            if (r.ok === 0) break;
+            if (r.claimed === 0 || r.ok === 0) break;
             await $.wait(1500);
         }
         return this.moreRewardLines;
