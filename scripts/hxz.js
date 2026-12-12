@@ -63,6 +63,7 @@ class User {
         this.index = index;
         this.token = raw.token || "";
         this.uid = raw.uid || "";
+        this.cell = raw.cell || "";
         this.openId = raw.openId || "";
         this.xpsid = raw.xpsid || "";
         this.xoid = raw.xoid || "";
@@ -292,14 +293,17 @@ async function saveCredential() {
     const q = parseQuery(url);
     const rawBody = typeof $request !== "undefined" ? ($request.body || "") : "";
     const bodyObj = parseResp(rawBody) || {};
+    const respObj = parseResp(typeof $response !== "undefined" ? ($response.body || "") : "") || {};
+    const respData = respObj?.data && typeof respObj.data === "object" ? respObj.data : respObj;
 
-    const token = decodeOnce(q.token || bodyObj.token || "");
+    const token = decodeOnce(q.token || bodyObj.token || respObj.ticket || respObj.token || "");
     if (!token) throw new Error("没拿到凭证，确认 MITM 已开启并重进签到页");
 
     const envInner = parseJson(bodyObj.env) || {};
     const rec = {
         token,
-        uid: bodyObj.uid || "",
+        uid: bodyObj.uid || respObj.uid || respData?.uid || "",
+        cell: respObj.cell || respData?.cell || "",
         openId: envInner.openId || "",
         xpsid: q.xpsid || bodyObj.xpsid || "",
         xoid: q.xoid || bodyObj.xoid || "",
@@ -316,8 +320,15 @@ async function saveCredential() {
     const old = byToken || (ctx.saved.length === 1 ? ctx.saved[0] : null);
     const isUpdate = !!old;
 
-    if (old) Object.assign(old, rec);
-    else ctx.saved.push(rec);
+    //已有的标识不被空值覆盖
+    if (old) {
+        rec.uid = rec.uid || old.uid;
+        rec.cell = rec.cell || old.cell;
+        rec.openId = rec.openId || old.openId;
+        Object.assign(old, rec);
+    } else {
+        ctx.saved.push(rec);
+    }
     $.setjson(ctx.saved, CkName);
 
     const tip = [
@@ -331,9 +342,17 @@ async function saveCredential() {
 /* ------------------------------ 工具 ------------------------------ */
 
 function accountName(user) {
+    if (user.cell) return maskPhone(user.cell);
     if (user.uid) return maskUid(user.uid);
     if (user.openId) return maskUid(user.openId);
     return `账号${user.index || 1}`;
+}
+
+//手机号脱敏：前 3 位 + **** + 后 4 位
+function maskPhone(phone) {
+    const s = String(phone || "");
+    if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
+    return s;
 }
 
 //UID / openId 脱敏：前 4 位 + **** + 后 4 位
