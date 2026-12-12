@@ -11,7 +11,7 @@
 # 自用插件，凭证仅存本机，不建议对外分发
 #
 # 更新说明
-# 1.0.0  2026-12-12  上线：每日签到，查询花花币余额；账号以 uid 作为唯一标识
+# 1.0.0  2026-12-12  上线：每日签到，查询花花币余额；uid 取自会员中心响应，作为账号唯一标识
 
 [Argument]
 
@@ -26,17 +26,14 @@ cron_time = input,"10 9 * * *",tag=签到时间,desc=五段 cron 表达式，默
 # 抓取 token 与 openId：打开花小猪 → 会员中心签到页，看到"凭证已保存"即可关掉「获取CK」
 request if ${url} ~= /^https:\/\/dop\.hongyibo\.com\.cn\/growth-member\/api\/activity_center/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/hxz.js") with enable=${cookie_enable}, tag="花小猪Cookie", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hxz_1496121983.png", timeout=20
 
-# 补抓 uid：会员中心接口返回时合并到对应凭证
+# 补抓 uid：会员中心接口返回时，连同请求体里的 token 一起落库为一条凭证
 response if ${url} ~= /^https:\/\/dop\.hongyibo\.com\.cn\/gt-maw\/psg_biz_member_center\/open\/v1\/user_index/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/hxz.js") with enable=${cookie_enable}, tag="花小猪Cookie", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hxz_1496121983.png", timeout=20, requires_body=true
-
-# 补抓 uid：静默登录返回时合并到对应凭证
-response if ${url} ~= /^https:\/\/epassport\.hongyibo\.com\.cn\/passport\/login\/v5\/signInByOpenid/ then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/hxz.js") with enable=${cookie_enable}, tag="花小猪Cookie", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hxz_1496121983.png", timeout=20, requires_body=true
 
 # 每日自动签到：先查签到状态，没签再领花花币
 cron ${cron_time} then script("https://raw.githubusercontent.com/WalterYang689/stash/main/scripts/hxz.js") with enable=${task_enable}, tag="花小猪签到", img_url="https://raw.githubusercontent.com/WalterYang689/stash/main/icon/hxz_1496121983.png", timeout=120
 
 [MITM]
 
-hostname = dop.hongyibo.com.cn, epassport.hongyibo.com.cn
+hostname = dop.hongyibo.com.cn
 
 [End of file.]

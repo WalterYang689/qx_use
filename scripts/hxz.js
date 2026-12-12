@@ -4,7 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
-2026-12-12  上线：每日签到，查询花花币余额；账号以 uid 作为唯一标识与通知展示
+2026-12-12  上线：每日签到，查询花花币余额；uid 取自会员中心响应，作为账号唯一标识与通知展示
 
 使用说明：打开花小猪 App 进「会员中心 / 签到」页，凭证自动存 hxz_data，随后可关闭「获取CK」
 */
@@ -301,7 +301,7 @@ async function saveCredential() {
     const envInner = parseJson(bodyObj.env) || {};
     const rec = {
         token,
-        uid: bodyObj.uid || respObj.uid || respData?.uid || "",
+        uid: respData?.uid || "",
         openId: envInner.openId || "",
         xpsid: q.xpsid || bodyObj.xpsid || "",
         xoid: q.xoid || bodyObj.xoid || "",
