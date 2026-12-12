@@ -4,7 +4,7 @@
 更新时间：2026-12-12
 
 更新内容
-2026-12-12 10:40  任务中心遍历待领取档位自动领取（看视频、逛商城、拆红包等），只领可领状态，未完成/未解锁/已领自动跳过
+2026-12-12 10:55  任务中心遍历待领取档位自动领取，未解锁档位提示解锁时间与倒计时；只领可领状态，未完成/未解锁/已领自动跳过
 2026-12-12 09:02  空凭证过滤，账号间加串行间隔，错误与无凭证通知接入 sendNotify，金额兜底与可选链对齐，调试变量名修正
 2026-12-12 08:37  内嵌 Env 统一标准版，请求层改 Promise 风格 $.http，通知接入 sendNotify，修复回调卡住，兼容 Node / 青龙环境
 2026-12-12 03:27  通知按账号分段、一字段一行，图标统一走调色板
@@ -184,8 +184,9 @@ class UserInfo {
         const home = await this.taskHome();
         const tasks = [].concat(home.moreTaskList || [], home.newUserTaskList || []);
         for (const task of tasks) {
-            const slots = (task.rewardList || []).filter(x => `${x.rewardStatus}` === "1");
-            for (const slot of slots) {
+            const slots = task.rewardList || [];
+            const claimable = slots.filter(x => `${x.rewardStatus}` === "1");
+            for (const slot of claimable) {
                 try {
                     const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
                         taskId: task.id,
@@ -204,6 +205,20 @@ class UserInfo {
                     this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${e?.message || e}`);
                 }
                 await $.wait(1500);
+            }
+            //未到点档位：只提示解锁时间和倒计时，不挂起等待，靠后续定时触发再来领
+            const pending = slots.find(x => `${x.rewardStatus}` === "0");
+            if (pending && task.unlockTime) {
+                const unlock = parseTaskTime(task.unlockTime);
+                if (!isNaN(unlock)) {
+                    const slotName = pending.slotName || `第${pending.sort}档`;
+                    const remain = unlock - Date.now();
+                    if (remain > 0) {
+                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName} ${slotName} ${fmtUnlock(unlock)} 解锁（剩 ${fmtRemain(remain)}）`);
+                    } else {
+                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName} ${slotName} 已到点，稍后再试`);
+                    }
+                }
             }
         }
         return this.moreRewardLines;
@@ -515,6 +530,30 @@ function num(v) {
 function dateStr(d = new Date()) {
     const pad = n => `${n}`.padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+//解析任务解锁时间（本地时间字符串），iOS 用 / 分隔
+function parseTaskTime(str) {
+    if (!str) return NaN;
+    const s = `${str}`.trim();
+    if (/^\d+$/.test(s)) return Number(s);
+    return new Date(s.replace(/-/g, "/")).getTime();
+}
+
+//解锁时刻展示：同日只显时分，跨天显月日时分
+function fmtUnlock(ms) {
+    const d = new Date(ms);
+    const pad = n => `${n}`.padStart(2, "0");
+    const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return dateStr(d) === dateStr() ? hm : `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
+}
+
+//剩余时长：小于 1 小时显分钟，否则显小时+分钟
+function fmtRemain(ms) {
+    const total = Math.max(0, Math.ceil(ms / 60000));
+    if (total < 60) return `${total} 分钟`;
+    const h = Math.floor(total / 60), m = total % 60;
+    return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
 }
 
 //签到任务里今天那一档
