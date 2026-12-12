@@ -4,12 +4,14 @@
 更新时间：2026-12-12
 
 更新内容
+2026-12-12 07:58  请求层改走 $.http，通知接入 sendNotify，兼容 Node / 青龙环境
 2026-12-12 03:27  通知图标统一走调色板，兑换结果去掉重复前缀
 2026-12-11 23:50  上线：周三口令兑换，结果以服务端业务层为准，通知附会员到期
 
 使用说明：凭证由歪麦插件「获取CK」保存；兑换口令在插件「兑换口令」项填写，口令变化时更新
 */
 const $ = new Env("歪麦霸王餐兑换");
+const notify = $.isNode() ? require("./sendNotify") : "";
 const CkName = "wmbwc_data";
 
 /* ------------------------------ 常量 ------------------------------ */
@@ -76,7 +78,8 @@ async function run(users) {
         await $.wait(2000 + Math.random() * 3000);
     }
     const summary = `${icon("key")} 口令：${code}　${icon("summary")} 共 ${users.length} 个账号 ｜ ${icon("success")} 成功 ${ctx.success} 个` + (fail ? ` ｜ ${icon("fail")} 失败 ${fail} 个` : "");
-    $.msg($.name, summary, ctx.lines.join("\n"));
+    const body = ctx.lines.join("\n");
+    $.isNode() ? await notify.sendNotify($.name, `${summary}\n${body}`) : $.msg($.name, summary, body);
 }
 
 /* ------------------------------ 账号 ------------------------------ */
@@ -195,7 +198,7 @@ function rawRequest({ method = "GET", url, headers = {}, body }) {
             Object.keys(resp?.headers || {}).forEach(k => lower[k.toLowerCase()] = resp.headers[k]);
             resolve({ status: resp?.status || resp?.statusCode || 0, headers: lower, body: data });
         };
-        method.toUpperCase() === "POST" ? $httpClient.post(opt, cb) : $httpClient.get(opt, cb);
+        method.toUpperCase() === "POST" ? $.http.post(opt, cb) : $.http.get(opt, cb);
     });
 }
 

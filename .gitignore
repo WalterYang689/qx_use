@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 icons/
 .DS_Store
+node_modules/
+box.dat

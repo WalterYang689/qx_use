@@ -1,0 +1,14 @@
+{
+  "name": "walteryang-stash",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Loon 自用签到脚本；以下为 Node / 青龙环境运行依赖，Loon 端无需安装",
+  "dependencies": {
+    "got": "^16.3.1",
+    "tough-cookie": "^6.1.1",
+    "iconv-lite": "^0.7.3"
+  },
+  "optionalDependencies": {
+    "hpagent": "^1.2.0"
+  }
+}
