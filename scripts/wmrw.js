@@ -6,7 +6,7 @@
 更新内容
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
 2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
-2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224
+2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224；可领档加行为进度过滤，进度为 0 的行为任务不刷无效请求
 
 使用说明：凭证由歪麦插件「获取CK」保存，本脚本只领任务中心奖励，不做签到
 */
@@ -104,7 +104,8 @@ class UserInfo {
         const tasks = [].concat(home.moreTaskList || [], home.newUserTaskList || []);
         for (const task of tasks) {
             const slots = task.rewardList || [];
-            const claimable = slots.filter(x => `${x.rewardStatus}` === "1");
+            // 仅尝试「待领取」且任务已有行为进度的档位；进度为 0 的行为任务后端不发放，不刷无效请求
+            const claimable = slots.filter(x => `${x.rewardStatus}` === "1" && Number(task.nowCount) > 0);
             for (const slot of claimable) {
                 try {
                     const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
