@@ -5,6 +5,7 @@
 
 更新内容
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
+2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
 
 使用说明：凭证由歪麦插件「获取CK」保存，本脚本只领任务中心奖励，不做签到
 */
@@ -109,10 +110,16 @@ class UserInfo {
                     });
                     const code = `${res?.code ?? ""}`;
                     const got = `${res?.data?.rewardValue ?? ""}`.trim();
+                    const msg = `${res?.msg || ""}`.trim();
                     if (code === "200") {
                         this.moreRewardLines.push(`${icon("gift")} ${task.taskName} 已领${got ? `：+${got} 金币` : ""}`);
-                    } else if (!/已领|重复/.test(`${res?.msg || ""}`)) {
-                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${`${res?.msg || ""}`.trim() || `错误码 ${code || "无"}`}`);
+                    } else if (code === "4302") {
+                        // 4302：已领取过/重复，或任务行为未完成后端不予发放，待对照后端文案
+                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 暂不可领${msg ? `：${msg}` : "（4302）"}`);
+                    } else if (/已领|重复/.test(msg)) {
+                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 已领取过，跳过`);
+                    } else {
+                        this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${msg || `错误码 ${code || "无"}`}`);
                     }
                 } catch (e) {
                     this.moreRewardLines.push(`${icon("info")} ${task.taskName} 没领到：${e?.message || e}`);
