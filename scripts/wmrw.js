@@ -6,6 +6,7 @@
 更新内容
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
 2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
+2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224
 
 使用说明：凭证由歪麦插件「获取CK」保存，本脚本只领任务中心奖励，不做签到
 */
@@ -18,7 +19,7 @@ $.succCount = 0;
 $.is_debug = ($.isNode() ? process.env.IS_DEBUG : $.getdata('is_debug')) || 'false';
 
 const ApiBase = "https://wmapp-api-v2.waimaimingtang.com/api";
-const AppVersion = "1.1.223";
+const AppVersion = "1.1.224";
 
 let Keys = null;
 
@@ -69,7 +70,11 @@ class UserInfo {
             'x-device-type': `iOS`,
             'x-device-id': this.deviceId,
             'city': encodeURIComponent(this.city),
+            'city-code': this.cityCode,
             'waimai-accept-encoding': `gzip`,
+            'accept-encoding': `gzip`,
+            'user-agent': `Dart/3.12 (dart:io)`,
+            'traceid': uuid().replace(/-/g, "").toLowerCase(),
             'token': this.token
         };
         this.fetch = async (path, body = {}) => {
