@@ -8,6 +8,7 @@
 2026-12-12 13:25  4306 一并归入暂不可领（行为未完成或冷却中），与 4302 同作中性提示并透出后端文案
 2026-12-12 13:40  通知各任务行附带进度（已完成/目标次数），无目标次数的任务不显示
 2026-12-12 13:50  调试日志补充任务 id、进度、各档状态与领取请求参数/响应明细（仅调试开关开启时输出）
+2026-12-12 14:00  领取流水逐行可见：任务概览（进度/待领档数）→ 开始领取某任务第几档 → 成功/暂不可领/异常结果
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
 2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
 2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224；nowCount 为已领次数不作过滤，首档可领统一交后端响应判定
@@ -121,7 +122,9 @@ class UserInfo {
             const prog = fmtProgress(task);
             // status=1 即待领取档；首档可领与已领次数无关，交由后端响应判定 200/4302
             const claimable = slots.filter(x => `${x.rewardStatus}` === "1");
+            $.log(`◆ 任务「${task.taskName}」${prog}，待领 ${claimable.length} 档`);
             for (const slot of claimable) {
+                $.log(`▶ 领取「${task.taskName}」第${slot.sort}档（${task.taskKey} / ${task.id}）`);
                 try {
                     const res = await this.raw(`/bwc/waimaimt-web-bwc/user/task/earning/receive`, {
                         taskKey: task.taskKey,
@@ -138,16 +141,21 @@ class UserInfo {
                     if (code === "200") {
                         const boostTxt = boost ? `（加成 +${boost}）` : "";
                         this.moreRewardLines.push(`${icon("gift")} ${task.taskName}${prog} 已领${got ? `：+${got} 金币` : ""}${boostTxt}`);
+                        $.log(`✔ 结果：成功${got ? `，+${got} 金币` : ""}${boost ? `，加成 +${boost}` : ""}`);
                     } else if (["4302", "4306"].includes(code)) {
                         // 4302 重复/参数问题；4306 行为未完成或处于冷却期，均属业务条件暂不满足
                         this.moreRewardLines.push(`${icon("info")} ${task.taskName}${prog} 暂不可领${msg ? `：${msg}` : `（${code}）`}`);
+                        $.log(`✖ 结果：暂不可领（${code}）${msg ? `：${msg}` : ""}`);
                     } else if (/已领|重复/.test(msg)) {
                         this.moreRewardLines.push(`${icon("info")} ${task.taskName}${prog} 已领取过，跳过`);
+                        $.log(`✔ 结果：已领取过，跳过`);
                     } else {
                         this.moreRewardLines.push(`${icon("info")} ${task.taskName}${prog} 没领到：${msg || `错误码 ${code || "无"}`}`);
+                        $.log(`✖ 结果：没领到 ${msg || `错误码 ${code || "无"}`}`);
                     }
                 } catch (e) {
                     this.moreRewardLines.push(`${icon("info")} ${task.taskName}${prog} 没领到：${e?.message || e}`);
+                    $.log(`✖ 结果：异常 ${e?.message || e}`);
                 }
                 await $.wait(1500);
             }
