@@ -12,6 +12,7 @@
 2026-12-12 14:10  失败行区分表情：暂不可领用 ⚠️，领取失败/异常用 ⛔️，已领跳过保持 ℹ️
 2026-12-12 14:20  通知汇总本次新增金币合计（基础+加成），与金币余额并列显示
 2026-12-12 14:30  金币金额去掉小数点按整数显示，空值兜底 0
+2026-12-12 14:40  领取复扫：一轮领完重拉任务主页再扫，最多 3 轮，直到没有新领成功；倒计时提示仅第一轮推送
 2026-12-12 11:20  上线：任务中心可领奖励自动领取，未解锁档位提示解锁时间与倒计时
 2026-12-12 12:10  领取失败透出后端文案，4302 暂按「暂不可领」归类，待对照服务端原文
 2026-12-12 12:40  请求头对齐 App：补 UA、traceid、城市码，版本号升至 1.1.224；nowCount 为已领次数不作过滤，首档可领统一交后端响应判定
@@ -99,9 +100,9 @@ class UserInfo {
             return res;
         }
     }
-    //任务中心主页（一次拉取缓存）
-    async taskHome() {
-        if (!this.home) {
+    //任务中心主页；force 为 true 时清缓存重新拉取，供复扫使用
+    async taskHome(force = false) {
+        if (force || !this.home) {
             const res = await this.fetch(`/bwc/waimaimt-web-bwc/user/task/earning/home`);
             this.home = res?.data || {};
         }
@@ -114,18 +115,33 @@ class UserInfo {
         this.st = `${res?.data?.st || ""}`;
         return this.st;
     }
-    //领取任务中心里待领取的奖励（看视频、逛商城、拆红包等），只领状态为可领的档位
+    //领取任务中心里待领取的奖励；一轮领完重拉主页复扫，最多 3 轮，直到没有新领成功
     async claimMoreTasks() {
         this.moreRewardLines = [];
-        const home = await this.taskHome();
-        debugTaskList(home);
         try { await this.getSt(); } catch (e) { debug({ st: `${e?.message || e}` }, "getSt"); }
+        let round = 0;
+        while (round < 3) {
+            round++;
+            const home = await this.taskHome(true);
+            debugTaskList(home);
+            $.log(`◆ 第 ${round} 轮领取`);
+            const r = await this.scanTasks(home, round === 1);
+            if (r.ok === 0) break;
+            await $.wait(1500);
+        }
+        return this.moreRewardLines;
+    }
+
+    //扫描一轮任务并领取待领档，返回本轮成功数与待领档数
+    async scanTasks(home, withPending) {
         const tasks = [].concat(home.moreTaskList || [], home.newUserTaskList || []);
+        let ok = 0, claimed = 0;
         for (const task of tasks) {
             const slots = task.rewardList || [];
             const prog = fmtProgress(task);
             // status=1 即待领取档；首档可领与已领次数无关，交由后端响应判定 200/4302
             const claimable = slots.filter(x => `${x.rewardStatus}` === "1");
+            claimed += claimable.length;
             $.log(`◆ 任务「${task.taskName}」${prog}，待领 ${claimable.length} 档`);
             for (const slot of claimable) {
                 $.log(`▶ 领取「${task.taskName}」第${slot.sort}档（${task.taskKey} / ${task.id}）`);
@@ -145,6 +161,7 @@ class UserInfo {
                     if (code === "200") {
                         const boostTxt = boost ? `（加成 +${boost}）` : "";
                         this.sessionGold += (Number(got) || 0) + (Number(boost) || 0);
+                        ok++;
                         this.moreRewardLines.push(`${icon("gift")} ${task.taskName}${prog} 已领${got ? `：+${got} 金币` : ""}${boostTxt}`);
                         $.log(`✔ 结果：成功${got ? `，+${got} 金币` : ""}${boost ? `，加成 +${boost}` : ""}`);
                     } else if (["4302", "4306"].includes(code)) {
@@ -164,22 +181,24 @@ class UserInfo {
                 }
                 await $.wait(1500);
             }
-            //未到点档位：只提示解锁时间和倒计时，不挂起等待，靠后续定时触发再来领
-            const pending = slots.find(x => `${x.rewardStatus}` === "0");
-            if (pending && task.unlockTime) {
-                const unlock = parseTaskTime(task.unlockTime);
-                if (!isNaN(unlock)) {
-                    const slotName = pending.slotName || `第${pending.sort}档`;
-                    const remain = unlock - Date.now();
-                    if (remain > 0) {
-                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName}${prog} ${slotName} ${fmtUnlock(unlock)} 解锁（剩 ${fmtRemain(remain)}）`);
-                    } else {
-                        this.moreRewardLines.push(`${icon("pending")} ${task.taskName}${prog} ${slotName} 已到点，稍后再试`);
+            //未到点档位：只提示解锁时间和倒计时，不挂起等待，靠后续定时触发再来领（仅第一轮提示）
+            if (withPending) {
+                const pending = slots.find(x => `${x.rewardStatus}` === "0");
+                if (pending && task.unlockTime) {
+                    const unlock = parseTaskTime(task.unlockTime);
+                    if (!isNaN(unlock)) {
+                        const slotName = pending.slotName || `第${pending.sort}档`;
+                        const remain = unlock - Date.now();
+                        if (remain > 0) {
+                            this.moreRewardLines.push(`${icon("pending")} ${task.taskName}${prog} ${slotName} ${fmtUnlock(unlock)} 解锁（剩 ${fmtRemain(remain)}）`);
+                        } else {
+                            this.moreRewardLines.push(`${icon("pending")} ${task.taskName}${prog} ${slotName} 已到点，稍后再试`);
+                        }
                     }
                 }
             }
         }
-        return this.moreRewardLines;
+        return { ok, claimed };
     }
 
     //任务领取入口：只领任务中心可领奖励并出余额，不做签到
